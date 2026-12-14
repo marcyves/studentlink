@@ -49,6 +49,11 @@ class Group extends Model
         return $this->hasOne(Submission::class);
     }
 
+    public function submissionArchives(): HasMany
+    {
+        return $this->hasMany(SubmissionArchive::class);
+    }
+
     public function messages(): HasMany
     {
         return $this->hasMany(GroupMessage::class);

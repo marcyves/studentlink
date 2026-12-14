@@ -10,6 +10,8 @@ use App\Models\Group;
 use App\Models\PeerEvaluation;
 use App\Models\Project;
 use App\Models\Submission;
+use App\Models\SubmissionArchive;
+use App\Models\SubmissionChangeRequest;
 use App\Models\User;
 use App\Services\PeerEvaluationSyncService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -210,54 +212,232 @@ class DeliverableTest extends TestCase
         $this->assertSame(SubmissionStatus::Submitted, $group->submission->fresh()->status);
     }
 
-    public function test_only_the_group_creator_can_submit_while_members_can_review_it(): void
+    public function test_a_second_post_is_refused(): void
     {
         [$author, , $group] = $this->seedProject(DeliverableType::Link);
-        $author->update(['name' => 'Léa']);
-        $member = User::factory()->create(['name' => 'Camille']);
+        $member = User::factory()->create();
         $group->members()->attach($member->id, ['is_leader' => false]);
 
         $this->actingAs($member)
             ->post(route('student.groups.submission.store', $group), [
-                'url' => 'https://example.com/autre',
-            ])
-            ->assertForbidden();
-
-        $this->assertSame(SubmissionStatus::Pending, $group->submission->fresh()->status);
-        $this->assertNull($group->submission->url);
-
-        $this->actingAs($author)
-            ->post(route('student.groups.submission.store', $group), [
-                'url' => 'https://example.com/livrable',
+                'url' => 'https://example.com/premier',
             ])
             ->assertRedirect()
             ->assertSessionHas('success');
 
+        $this->actingAs($author)
+            ->post(route('student.groups.submission.store', $group), [
+                'url' => 'https://example.com/second',
+            ])
+            ->assertForbidden();
+
         $this->actingAs($member)
+            ->post(route('student.groups.submission.store', $group), [
+                'url' => 'https://example.com/encore',
+            ])
+            ->assertForbidden();
+
+        $submission = $group->submission->fresh();
+        $this->assertSame(SubmissionStatus::Submitted, $submission->status);
+        $this->assertSame('https://example.com/premier', $submission->url);
+        $this->assertSame($member->id, $submission->submitted_by);
+        $this->assertSame(0, SubmissionArchive::query()->count());
+    }
+
+    public function test_a_partial_set_of_change_requests_does_not_archive(): void
+    {
+        [$poster, , $group] = $this->seedProject(DeliverableType::Link);
+        $first = User::factory()->create();
+        $second = User::factory()->create();
+        $outsider = User::factory()->create();
+        $group->members()->attach([
+            $first->id => ['is_leader' => false],
+            $second->id => ['is_leader' => false],
+        ]);
+
+        $this->actingAs($poster)
+            ->post(route('student.groups.submission.store', $group), [
+                'url' => 'https://example.com/livrable',
+            ])
+            ->assertRedirect();
+
+        $this->actingAs($poster)
+            ->post(route('student.groups.submission.change-request', $group))
+            ->assertForbidden();
+
+        $this->actingAs($outsider)
+            ->post(route('student.groups.submission.change-request', $group))
+            ->assertForbidden();
+
+        $this->actingAs($first)
+            ->post(route('student.groups.submission.change-request', $group))
+            ->assertRedirect()
+            ->assertSessionHas('success', 'Votre demande de changement a été enregistrée.');
+
+        $this->actingAs($first)
             ->post(route('student.groups.submission.store', $group), [
                 'url' => 'https://example.com/remplace',
             ])
             ->assertForbidden();
 
-        $this->assertSame('https://example.com/livrable', $group->submission->fresh()->url);
+        $submission = $group->submission->fresh();
+        $this->assertSame(SubmissionStatus::Submitted, $submission->status);
+        $this->assertSame('https://example.com/livrable', $submission->url);
+        $this->assertNull($submission->file_path);
+        $this->assertSame(0, SubmissionArchive::query()->count());
+        $this->assertSame(1, SubmissionChangeRequest::query()->count());
 
-        $this->actingAs($member)
+        $this->actingAs($second)
             ->get(route('dashboard'))
             ->assertOk()
             ->assertInertia(fn ($page) => $page
-                ->component('Student/Dashboard')
                 ->where('groups.0.can_submit', false)
-                ->where('groups.0.creator_name', 'Léa')
-                ->where('groups.0.deliverable.submitted', true)
-                ->where('groups.0.deliverable.link', 'https://example.com/livrable'));
+                ->where('groups.0.can_request_change', true)
+                ->where('groups.0.change_requests_count', 1)
+                ->where('groups.0.change_requests_required', 2));
+    }
+
+    public function test_a_full_set_of_change_requests_archives_and_allows_a_new_post(): void
+    {
+        [$poster, , $group] = $this->seedProject(DeliverableType::File);
+        $first = User::factory()->create();
+        $second = User::factory()->create();
+        $group->members()->attach([
+            $first->id => ['is_leader' => false],
+            $second->id => ['is_leader' => false],
+        ]);
+
+        $this->postSubmission($poster, $group, DeliverableType::File)
+            ->assertRedirect()
+            ->assertSessionHas('success');
+
+        $posted = $group->submission->fresh();
+        $archivedPath = $posted->file_path;
+        $this->assertNotNull($archivedPath);
+        Storage::disk('public')->assertExists($archivedPath);
+
+        $this->actingAs($first)
+            ->post(route('student.groups.submission.change-request', $group))
+            ->assertRedirect()
+            ->assertSessionHas('success', 'Votre demande de changement a été enregistrée.');
+
+        $this->assertSame(0, SubmissionArchive::query()->count());
+        $this->assertSame(SubmissionStatus::Submitted, $group->submission->fresh()->status);
+
+        $this->actingAs($second)
+            ->post(route('student.groups.submission.change-request', $group))
+            ->assertRedirect()
+            ->assertSessionHas('success', 'Le livrable a été archivé. Le groupe peut en déposer un nouveau.');
+
+        $archive = SubmissionArchive::query()->firstOrFail();
+        $this->assertSame($group->id, $archive->group_id);
+        $this->assertSame($poster->id, $archive->submitted_by);
+        $this->assertSame(SubmissionStatus::Archived, $archive->status);
+        $this->assertSame($archivedPath, $archive->file_path);
+        $this->assertSame('rapport.pdf', $archive->original_name);
+        Storage::disk('public')->assertExists($archivedPath);
+
+        $current = $group->submission->fresh();
+        $this->assertSame(SubmissionStatus::Pending, $current->status);
+        $this->assertNull($current->file_path);
+        $this->assertNull($current->url);
+        $this->assertNull($current->submitted_by);
+        $this->assertSame(0, SubmissionChangeRequest::query()->count());
+
+        $this->actingAs($first)
+            ->post(route('student.groups.submission.store', $group), [
+                'file' => UploadedFile::fake()->create('notes.pdf', 80, 'application/pdf'),
+            ])
+            ->assertRedirect()
+            ->assertSessionHas('success');
+
+        $current->refresh();
+        $this->assertSame(SubmissionStatus::Submitted, $current->status);
+        $this->assertSame($first->id, $current->submitted_by);
+        $this->assertSame('notes.pdf', $current->original_name);
+        $this->assertNotSame($archivedPath, $current->file_path);
+        Storage::disk('public')->assertExists($archivedPath);
+        Storage::disk('public')->assertExists($current->file_path);
+        $this->assertSame(1, SubmissionArchive::query()->count());
+
+        $this->actingAs($poster)
+            ->post(route('student.groups.submission.store', $group), [
+                'file' => UploadedFile::fake()->create('autre.pdf', 40, 'application/pdf'),
+            ])
+            ->assertForbidden();
+
+        $this->assertSame('notes.pdf', $current->fresh()->original_name);
+        Storage::disk('public')->assertExists($archivedPath);
+    }
+
+    public function test_the_only_member_cannot_cancel_the_deliverable(): void
+    {
+        [$author, , $group] = $this->seedProject(DeliverableType::Link);
+
+        $this->actingAs($author)
+            ->post(route('student.groups.submission.store', $group), [
+                'url' => 'https://example.com/seul',
+            ])
+            ->assertRedirect();
+
+        $this->actingAs($author)
+            ->post(route('student.groups.submission.change-request', $group))
+            ->assertForbidden();
+
+        $this->actingAs($author)
+            ->post(route('student.groups.submission.store', $group), [
+                'url' => 'https://example.com/autre',
+            ])
+            ->assertForbidden();
+
+        $submission = $group->submission->fresh();
+        $this->assertSame(SubmissionStatus::Submitted, $submission->status);
+        $this->assertSame('https://example.com/seul', $submission->url);
+        $this->assertSame(0, SubmissionArchive::query()->count());
 
         $this->actingAs($author)
             ->get(route('dashboard'))
             ->assertOk()
             ->assertInertia(fn ($page) => $page
-                ->component('Student/Dashboard')
-                ->where('groups.0.can_submit', true)
-                ->where('groups.0.deliverable.link', 'https://example.com/livrable'));
+                ->where('groups.0.can_submit', false)
+                ->where('groups.0.is_poster', true)
+                ->where('groups.0.can_request_change', false)
+                ->where('groups.0.change_requests_required', 0));
+    }
+
+    public function test_a_departure_completes_the_vote_when_every_remaining_member_has_requested(): void
+    {
+        [$poster, , $group] = $this->seedProject(DeliverableType::Youtube);
+        $first = User::factory()->create();
+        $second = User::factory()->create();
+        $group->members()->attach([
+            $first->id => ['is_leader' => false],
+            $second->id => ['is_leader' => false],
+        ]);
+
+        $this->postSubmission($poster, $group, DeliverableType::Youtube)->assertRedirect();
+
+        $this->actingAs($first)
+            ->post(route('student.groups.submission.change-request', $group))
+            ->assertSessionHas('success', 'Votre demande de changement a été enregistrée.');
+
+        $this->assertSame(0, SubmissionArchive::query()->count());
+
+        $this->actingAs($second)
+            ->post(route('student.groups.leave', $group))
+            ->assertRedirect();
+
+        $archive = SubmissionArchive::query()->firstOrFail();
+        $this->assertSame('https://www.youtube.com/watch?v=dQw4w9WgXcQ', $archive->url);
+        $this->assertSame(SubmissionStatus::Pending, $group->submission->fresh()->status);
+
+        $this->actingAs($first)
+            ->post(route('student.groups.submission.store', $group), [
+                'url' => 'https://youtu.be/dQw4w9WgXcQ',
+            ])
+            ->assertRedirect();
+
+        $this->assertSame(SubmissionStatus::Submitted, $group->submission->fresh()->status);
     }
 
     /**
