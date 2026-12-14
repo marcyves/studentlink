@@ -1,4 +1,5 @@
 import DeliverablePreview from '@/Components/DeliverablePreview';
+import RichText from '@/Components/RichText';
 import FlashMessage from '@/Components/FlashMessage';
 import Icon from '@/Components/Icon';
 import InputError from '@/Components/InputError';
@@ -248,6 +249,12 @@ export default function Dashboard({ groups, stats }) {
                                     {group.submission?.label ?? '—'}
                                 </span>
                             </div>
+                            {group.project.description && (
+                                <RichText
+                                    html={group.project.description}
+                                    className="mt-3 text-sm text-on-surface/80"
+                                />
+                            )}
                             <div className="mt-3 flex items-center justify-between gap-3 text-xs text-on-surface/50">
                                 <span>
                                     {group.members_count > 1

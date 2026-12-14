@@ -141,6 +141,79 @@ body {
     box-shadow: 0 2px 4px rgb(0 0 0 / 0.2);
 }
 
+.rich-text-editor .ProseMirror {
+    min-height: 7.5rem;
+    padding: 0.75rem 0.875rem;
+    color: rgb(var(--sl-on));
+}
+
+.rich-text-editor .ProseMirror p.is-editor-empty:first-child::before {
+    float: left;
+    height: 0;
+    color: rgb(var(--sl-on) / 0.45);
+    content: attr(placeholder);
+    pointer-events: none;
+}
+
+.rich-text h2,
+.rich-text-editor .ProseMirror h2 {
+    margin: 0.75rem 0 0.35rem;
+    font-size: 1.05rem;
+    font-weight: 650;
+}
+
+.rich-text h3,
+.rich-text-editor .ProseMirror h3 {
+    margin: 0.6rem 0 0.3rem;
+    font-size: 0.95rem;
+    font-weight: 600;
+}
+
+.rich-text p,
+.rich-text-editor .ProseMirror p {
+    margin: 0.35rem 0;
+}
+
+.rich-text ul,
+.rich-text-editor .ProseMirror ul,
+.rich-text ol,
+.rich-text-editor .ProseMirror ol {
+    margin: 0.35rem 0;
+    padding-left: 1.25rem;
+}
+
+.rich-text ul,
+.rich-text-editor .ProseMirror ul {
+    list-style: disc;
+}
+
+.rich-text ol,
+.rich-text-editor .ProseMirror ol {
+    list-style: decimal;
+}
+
+.rich-text a,
+.rich-text-editor .ProseMirror a {
+    color: rgb(var(--sl-primary-container));
+    text-decoration: underline;
+    text-underline-offset: 2px;
+}
+
+.dark .rich-text a,
+.dark .rich-text-editor .ProseMirror a {
+    color: rgb(147 197 253);
+}
+
+.rich-text > :first-child,
+.rich-text-editor .ProseMirror > :first-child {
+    margin-top: 0;
+}
+
+.rich-text > :last-child,
+.rich-text-editor .ProseMirror > :last-child {
+    margin-bottom: 0;
+}
+
 .slider-peer::-moz-range-thumb {
     width: 24px;
     height: 24px;
