@@ -420,6 +420,7 @@
     "Déposez un fichier de sujet.": "Sube un archivo de tema.",
     "Déposez un fichier de sujet valide.": "Sube un archivo de tema válido.",
     "Le fichier de sujet dépasse la taille autorisée (10 Mo).": "El archivo del tema supera el tamaño permitido (10 MB).",
+    "Le serveur a refusé le fichier de sujet avant l'enregistrement. Sa limite d'envoi est trop basse pour ce fichier.": "El servidor rechazó el archivo de tema antes de guardarlo. Su límite de subida es demasiado bajo para este archivo.",
     "Déposez le sujet sur chaque groupe, pas sur le projet.": "Sube el tema en cada grupo, no en el proyecto.",
     "Indiquez le nom du groupe.": "Indica el nombre del grupo.",
     "Un groupe porte déjà ce nom sur ce projet.": "Ya hay un grupo con este nombre en este proyecto.",

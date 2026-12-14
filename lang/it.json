@@ -420,6 +420,7 @@
     "Déposez un fichier de sujet.": "Carica un file di tema.",
     "Déposez un fichier de sujet valide.": "Carica un file di tema valido.",
     "Le fichier de sujet dépasse la taille autorisée (10 Mo).": "Il file del tema supera la dimensione consentita (10 MB).",
+    "Le serveur a refusé le fichier de sujet avant l'enregistrement. Sa limite d'envoi est trop basse pour ce fichier.": "Il server ha rifiutato il file di tema prima del salvataggio. Il suo limite di caricamento è troppo basso per questo file.",
     "Déposez le sujet sur chaque groupe, pas sur le projet.": "Carica il tema su ogni gruppo, non sul progetto.",
     "Indiquez le nom du groupe.": "Indica il nome del gruppo.",
     "Un groupe porte déjà ce nom sur ce projet.": "Un gruppo ha già questo nome in questo progetto.",

@@ -84,6 +84,7 @@ class SubjectFileStorage
         return [
             'subject.required' => __('Déposez un fichier de sujet.'),
             'subject.file' => __('Déposez un fichier de sujet valide.'),
+            'subject.uploaded' => __('Le serveur a refusé le fichier de sujet avant l\'enregistrement. Sa limite d\'envoi est trop basse pour ce fichier.'),
             'subject.max' => __('Le fichier de sujet dépasse la taille autorisée (10 Mo).'),
         ];
     }

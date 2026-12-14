@@ -420,6 +420,7 @@
     "Déposez un fichier de sujet.": "Upload a subject file.",
     "Déposez un fichier de sujet valide.": "Upload a valid subject file.",
     "Le fichier de sujet dépasse la taille autorisée (10 Mo).": "The subject file is larger than the allowed size (10 MB).",
+    "Le serveur a refusé le fichier de sujet avant l'enregistrement. Sa limite d'envoi est trop basse pour ce fichier.": "The server rejected the subject file before it could be saved. Its upload limit is too low for this file.",
     "Déposez le sujet sur chaque groupe, pas sur le projet.": "Upload the subject on each group, not on the project.",
     "Indiquez le nom du groupe.": "Enter the group name.",
     "Un groupe porte déjà ce nom sur ce projet.": "A group already has this name on this project.",

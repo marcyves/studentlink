@@ -23,3 +23,13 @@
     RewriteCond %{REQUEST_FILENAME} !-f
     RewriteRule ^ index.php [L]
 </IfModule>
+
+# mod_php does not read .user.ini. These match App\Support\PhpUploadLimits.
+<IfModule php_module>
+    php_value upload_max_filesize 64M
+    php_value post_max_size 70M
+</IfModule>
+<IfModule php8_module>
+    php_value upload_max_filesize 64M
+    php_value post_max_size 70M
+</IfModule>
