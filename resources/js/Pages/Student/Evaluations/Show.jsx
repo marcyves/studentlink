@@ -125,6 +125,18 @@ export default function Show({ evaluation }) {
                 </p>
             )}
 
+            {isInter && (evaluation.excluded_groups ?? []).length > 0 && (
+                <p className="mb-4 border-l-4 border-secondary pl-3 text-sm text-on-surface/80">
+                    {t(
+                        'Sur « :project », vous n\'évaluez pas les groupes qui ont reçu le même sujet : :groups.',
+                        {
+                            project: evaluation.project.title,
+                            groups: evaluation.excluded_groups.join(', '),
+                        },
+                    )}
+                </p>
+            )}
+
             {!isInter && (
                 <p className="mb-4 border-l-4 border-primary-container pl-3 text-sm italic text-on-surface/70">
                     {t("Évaluez l'implication de chaque coéquipier au sein de votre groupe.")}

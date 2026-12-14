@@ -211,6 +211,8 @@
     "Le total des points dépasse le budget de :pool pour « :criterion ».": "Il totale dei punti supera il budget di :pool per « :criterion ».",
     "Vous ne pouvez pas vous évaluer vous-même.": "Non puoi valutare te stesso.",
     "Vous ne pouvez pas évaluer votre propre groupe.": "Non puoi valutare il tuo stesso gruppo.",
+    "Vous ne pouvez pas évaluer un groupe qui a reçu le même sujet.": "Non puoi valutare un gruppo che ha ricevuto lo stesso tema.",
+    "Sur « :project », vous n'évaluez pas les groupes qui ont reçu le même sujet : :groups.": "Su « :project » non valuti i gruppi che hanno ricevuto lo stesso tema: :groups.",
     "Indiquez une note pour chaque cible de cette série.": "Indica un voto per ogni destinatario di questa serie.",
     ":count coéquipiers": ":count compagni",
     ":count coéquipier": ":count compagno",

@@ -3,9 +3,11 @@
 namespace App\Services;
 
 use App\Enums\EvaluationType;
+use App\Models\Group;
 use App\Models\PeerEvaluation;
 use App\Models\Project;
 use App\Support\PeerWeightedNote;
+use App\Support\SameSubjectGroups;
 use Illuminate\Support\Collection;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -48,7 +50,9 @@ class GradeExportService
                     'scores.criterion',
                 ])
                 ->orderBy('id')
-                ->get();
+                ->get()
+                ->reject(fn (PeerEvaluation $evaluation) => $this->sameSubjectReview($project, $evaluation))
+                ->values();
 
             foreach ($evaluations as $evaluation) {
                 $this->writeRawScores($handle, $project, $evaluation);
@@ -184,6 +188,19 @@ class GradeExportService
             ->map(fn (PeerEvaluation $evaluation) => $this->weightedNote($evaluation))
             ->filter(fn (?float $note) => $note !== null)
             ->values();
+    }
+
+    private function sameSubjectReview(Project $project, PeerEvaluation $evaluation): bool
+    {
+        $memberships = $project->groups->filter(
+            fn (Group $group) => $group->members->contains('id', $evaluation->reviewer_id),
+        );
+
+        return SameSubjectGroups::blockedByMembership(
+            $project,
+            $memberships,
+            $evaluation->revieweeGroup,
+        );
     }
 
     private function memberGroupName(Project $project, PeerEvaluation $evaluation): string

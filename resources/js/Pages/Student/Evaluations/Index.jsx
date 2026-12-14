@@ -54,6 +54,17 @@ function SetCard({ evaluation }) {
                     {evaluation.status_label}
                 </span>
             </div>
+            {isInter && (evaluation.excluded_groups ?? []).length > 0 && (
+                <p className="mt-3 border-l-4 border-secondary pl-3 text-xs text-on-surface/80">
+                    {t(
+                        'Sur « :project », vous n\'évaluez pas les groupes qui ont reçu le même sujet : :groups.',
+                        {
+                            project: evaluation.project.title,
+                            groups: evaluation.excluded_groups.join(', '),
+                        },
+                    )}
+                </p>
+            )}
             {evaluation.project.ends_at && (
                 <p className="mt-3 text-xs text-on-surface/50">
                     {t('Échéance : :date', { date: evaluation.project.ends_at })}
@@ -63,12 +74,36 @@ function SetCard({ evaluation }) {
     );
 }
 
-export default function Index({ pending, completed, stats }) {
+export default function Index({ pending, completed, stats, sameSubjectExclusions = [] }) {
     const t = useT();
+    const notedProjects = new Set(
+        [...pending, ...completed]
+            .filter((evaluation) => (evaluation.excluded_groups ?? []).length > 0)
+            .map((evaluation) => evaluation.project.id),
+    );
+    const exclusions = sameSubjectExclusions.filter(
+        (item) => !notedProjects.has(item.project_id),
+    );
+
     return (
         <StudentLayout title={t('Évaluations par les pairs')}>
             <Head title={t('Évaluations')} />
             <FlashMessage />
+
+            {exclusions.map((item) => (
+                <p
+                    key={item.project_id}
+                    className="mb-4 border-l-4 border-secondary pl-3 text-sm text-on-surface/80"
+                >
+                    {t(
+                        'Sur « :project », vous n\'évaluez pas les groupes qui ont reçu le même sujet : :groups.',
+                        {
+                            project: item.project,
+                            groups: item.groups.join(', '),
+                        },
+                    )}
+                </p>
+            ))}
 
             <div className="mb-6 grid grid-cols-2 gap-3">
                 <div className="rounded-studentlink border border-secondary/20 bg-card p-4">

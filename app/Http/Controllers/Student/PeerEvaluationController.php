@@ -11,6 +11,7 @@ use App\Services\CourseActivityRecorder;
 use App\Services\PeerEvaluationSyncService;
 use App\Support\DeliverablePresenter;
 use App\Support\PeerScorePool;
+use App\Support\SameSubjectGroups;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -32,6 +33,11 @@ class PeerEvaluationController extends Controller
         $user = auth()->user();
         $this->syncService->syncForUserProjects($user->id);
 
+        $context = SameSubjectGroups::forReviewer(
+            $user->id,
+            $user->groups()->pluck('groups.project_id'),
+        );
+
         $evaluations = PeerEvaluation::query()
             ->where('reviewer_id', $user->id)
             ->with([
@@ -44,7 +50,13 @@ class PeerEvaluationController extends Controller
             ->orderByDesc('updated_at')
             ->get()
             ->reject(fn (PeerEvaluation $evaluation) => $this->reviewsSelfOrOwnGroup($evaluation))
-            ->map(fn (PeerEvaluation $evaluation) => $this->formatEvaluation($evaluation));
+            ->reject(fn (PeerEvaluation $evaluation) => $context->blocks($evaluation))
+            ->map(fn (PeerEvaluation $evaluation) => $this->formatEvaluation(
+                $evaluation,
+                excludedGroups: $evaluation->type === EvaluationType::Inter
+                    ? $context->excludedNames((int) $evaluation->project_id)
+                    : [],
+            ));
 
         $sets = $this->groupIntoSets($evaluations);
         $pending = $sets->where('status', PeerEvaluationStatus::Pending->value);
@@ -53,6 +65,7 @@ class PeerEvaluationController extends Controller
         return Inertia::render('Student/Evaluations/Index', [
             'pending' => $pending->values(),
             'completed' => $completed->values(),
+            'sameSubjectExclusions' => $context->exclusions(),
             'stats' => [
                 'pending' => $pending->count(),
                 'completed' => $completed->count(),
@@ -64,6 +77,12 @@ class PeerEvaluationController extends Controller
     {
         $this->authorizeEvaluation($evaluation);
         $this->assertNotReviewingSelfOrOwnGroup($evaluation);
+
+        $context = SameSubjectGroups::forReviewer(
+            (int) $evaluation->reviewer_id,
+            collect([$evaluation->project_id]),
+        );
+        $this->assertNotReviewingSameSubject($evaluation, $context);
 
         $evaluation->load([
             'project.rubric.criteria',
@@ -78,7 +97,10 @@ class PeerEvaluationController extends Controller
             'evaluation' => $this->formatEvaluation(
                 $evaluation,
                 includeCriteria: true,
-                set: $this->evaluationSet($evaluation),
+                set: $this->evaluationSet($evaluation, $context),
+                excludedGroups: $evaluation->type === EvaluationType::Inter
+                    ? $context->excludedNames((int) $evaluation->project_id)
+                    : [],
             ),
         ]);
     }
@@ -88,7 +110,13 @@ class PeerEvaluationController extends Controller
         $this->authorizeEvaluation($evaluation);
         $this->assertNotReviewingSelfOrOwnGroup($evaluation);
 
-        $set = $this->evaluationSet($evaluation);
+        $context = SameSubjectGroups::forReviewer(
+            (int) $evaluation->reviewer_id,
+            collect([$evaluation->project_id]),
+        );
+        $this->assertNotReviewingSameSubject($evaluation, $context);
+
+        $set = $this->evaluationSet($evaluation, $context);
 
         if ($set->isEmpty() || $set->every(fn (PeerEvaluation $item) => ! $item->isPending())) {
             return back()->with('success', __('Cette évaluation est déjà enregistrée.'));
@@ -211,6 +239,15 @@ class PeerEvaluationController extends Controller
             : __('Vous ne pouvez pas évaluer votre propre groupe.'));
     }
 
+    private function assertNotReviewingSameSubject(PeerEvaluation $evaluation, SameSubjectGroups $context): void
+    {
+        if (! $context->blocks($evaluation)) {
+            return;
+        }
+
+        abort(403, __('Vous ne pouvez pas évaluer un groupe qui a reçu le même sujet.'));
+    }
+
     private function reviewsSelfOrOwnGroup(PeerEvaluation $evaluation): bool
     {
         if ($evaluation->type === EvaluationType::Intra) {
@@ -225,8 +262,13 @@ class PeerEvaluationController extends Controller
     /**
      * @return Collection<int, PeerEvaluation>
      */
-    private function evaluationSet(PeerEvaluation $evaluation): Collection
+    private function evaluationSet(PeerEvaluation $evaluation, ?SameSubjectGroups $context = null): Collection
     {
+        $context ??= SameSubjectGroups::forReviewer(
+            (int) $evaluation->reviewer_id,
+            collect([$evaluation->project_id]),
+        );
+
         return PeerEvaluation::query()
             ->where('reviewer_id', $evaluation->reviewer_id)
             ->where('project_id', $evaluation->project_id)
@@ -240,6 +282,7 @@ class PeerEvaluationController extends Controller
             ])
             ->get()
             ->reject(fn (PeerEvaluation $item) => $this->reviewsSelfOrOwnGroup($item))
+            ->reject(fn (PeerEvaluation $item) => $context->blocks($item))
             ->sortBy(fn (PeerEvaluation $item) => mb_strtolower($this->targetLabel($item) ?? ''))
             ->values();
     }
@@ -272,6 +315,7 @@ class PeerEvaluationController extends Controller
                     'project' => $first['project'],
                     'targets' => $items->pluck('target_label')->filter()->values(),
                     'target_count' => $items->count(),
+                    'excluded_groups' => array_values($first['excluded_groups'] ?? []),
                 ];
             })
             ->values();
@@ -279,10 +323,15 @@ class PeerEvaluationController extends Controller
 
     /**
      * @param  Collection<int, PeerEvaluation>|null  $set
+     * @param  list<string>  $excludedGroups
      * @return array<string, mixed>
      */
-    private function formatEvaluation(PeerEvaluation $evaluation, bool $includeCriteria = false, ?Collection $set = null): array
-    {
+    private function formatEvaluation(
+        PeerEvaluation $evaluation,
+        bool $includeCriteria = false,
+        ?Collection $set = null,
+        array $excludedGroups = [],
+    ): array {
         $data = [
             'id' => $evaluation->id,
             'type' => $evaluation->type->value,
@@ -290,6 +339,7 @@ class PeerEvaluationController extends Controller
             'status' => $evaluation->status->value,
             'status_label' => $evaluation->status->label(),
             'target_label' => $this->targetLabel($evaluation),
+            'excluded_groups' => array_values($excludedGroups),
             'project' => [
                 'id' => $evaluation->project->id,
                 'title' => $evaluation->project->title,

@@ -211,6 +211,8 @@
     "Le total des points dépasse le budget de :pool pour « :criterion ».": "The point total exceeds the budget of :pool for “:criterion”.",
     "Vous ne pouvez pas vous évaluer vous-même.": "You cannot assess yourself.",
     "Vous ne pouvez pas évaluer votre propre groupe.": "You cannot assess your own group.",
+    "Vous ne pouvez pas évaluer un groupe qui a reçu le même sujet.": "You cannot assess a group that received the same subject.",
+    "Sur « :project », vous n'évaluez pas les groupes qui ont reçu le même sujet : :groups.": "On “:project”, you do not assess groups that received the same subject: :groups.",
     "Indiquez une note pour chaque cible de cette série.": "Enter a score for every target in this set.",
     ":count coéquipiers": ":count teammates",
     ":count coéquipier": ":count teammate",
