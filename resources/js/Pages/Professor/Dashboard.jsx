@@ -870,6 +870,39 @@ function subjectCohorts(groups) {
     return cohorts;
 }
 
+function subjectDocumentSettled(project, available) {
+    return available && project.groups.length > 0;
+}
+
+function SubjectTrashButton({ label, onClick }) {
+    return (
+        <button
+            type="button"
+            onClick={onClick}
+            title={label}
+            aria-label={label}
+            className="ml-auto inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-studentlink text-on-surface/40 transition hover:bg-surface-container hover:text-rose focus:outline-none focus-visible:ring-2 focus-visible:ring-rose focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
+        >
+            <Icon name="delete" className="text-lg" />
+        </button>
+    );
+}
+
+function SubjectDocumentRow({ href, name, onRemove, removeLabel }) {
+    return (
+        <div className="mt-2 flex w-full items-center gap-3">
+            <a
+                href={href}
+                className="flex min-w-0 items-center gap-1 overflow-hidden text-sm font-medium text-primary underline decoration-rose/60 underline-offset-2 hover:decoration-rose"
+            >
+                <Icon name="download" className="shrink-0 text-base" />
+                <span className="min-w-0 truncate">{name}</span>
+            </a>
+            {onRemove && <SubjectTrashButton label={removeLabel} onClick={onRemove} />}
+        </div>
+    );
+}
+
 function ProjectSubjectPanel({ project }) {
     const t = useT();
     const { maxUploadMegabytes } = usePage().props;
@@ -878,6 +911,8 @@ function ProjectSubjectPanel({ project }) {
     const [confirmDelete, setConfirmDelete] = useState(false);
     const [inputKey, setInputKey] = useState(0);
     const available = Boolean(project.subject?.available);
+    const settled = subjectDocumentSettled(project, available);
+    const removeLabel = t('Effacer le sujet');
 
     const upload = (e) => {
         e.preventDefault();
@@ -901,45 +936,46 @@ function ProjectSubjectPanel({ project }) {
                 {t("Tous les groupes de ce projet voient ce fichier. Ce n'est pas le livrable.")}
             </p>
             {available && (
-                <a
+                <SubjectDocumentRow
                     href={project.subject.url}
-                    className="mt-2 inline-flex items-center gap-1 text-sm font-medium text-primary underline decoration-rose/60 underline-offset-2 hover:decoration-rose"
-                >
-                    <Icon name="download" className="text-base" />
-                    {project.subject.name || t('Télécharger le sujet')}
-                </a>
+                    name={project.subject.name || t('Télécharger le sujet')}
+                    onRemove={settled ? () => setConfirmDelete(true) : null}
+                    removeLabel={removeLabel}
+                />
             )}
-            <form onSubmit={upload} className="mt-3 flex flex-wrap items-end gap-3">
-                <div className="min-w-[12rem] flex-1">
-                    <InputLabel
-                        htmlFor={`subject-file-${project.id}`}
-                        value={available ? t('Remplacer le sujet') : t('Fichier du sujet')}
-                    />
-                    <input
-                        key={inputKey}
-                        id={`subject-file-${project.id}`}
-                        type="file"
-                        onChange={(e) => setData('subject', e.target.files?.[0] ?? null)}
-                        className={fileFieldClass()}
-                        required
-                    />
-                    <p className="mt-1 text-xs text-on-surface/60">
-                        {t('Taille maximale : :limit Mo.', { limit: maxUploadMegabytes })}
-                    </p>
-                    <InputError message={data.subject ? errors.subject : ''} className="mt-2" />
-                </div>
-                <PrimaryButton disabled={processing}>
-                    {available ? t('Remplacer') : t('Déposer le sujet')}
-                </PrimaryButton>
-                {available && (
-                    <IconAction
-                        label={t('Effacer le sujet')}
-                        icon="delete"
-                        tone="danger"
-                        onClick={() => setConfirmDelete(true)}
-                    />
-                )}
-            </form>
+            {!settled && (
+                <form onSubmit={upload} className="mt-3 flex flex-wrap items-end gap-3">
+                    <div className="min-w-[12rem] flex-1">
+                        <InputLabel
+                            htmlFor={`subject-file-${project.id}`}
+                            value={available ? t('Remplacer le sujet') : t('Fichier du sujet')}
+                        />
+                        <input
+                            key={inputKey}
+                            id={`subject-file-${project.id}`}
+                            type="file"
+                            onChange={(e) => setData('subject', e.target.files?.[0] ?? null)}
+                            className={fileFieldClass()}
+                            required
+                        />
+                        <p className="mt-1 text-xs text-on-surface/60">
+                            {t('Taille maximale : :limit Mo.', { limit: maxUploadMegabytes })}
+                        </p>
+                        <InputError message={data.subject ? errors.subject : ''} className="mt-2" />
+                    </div>
+                    <PrimaryButton disabled={processing}>
+                        {available ? t('Remplacer') : t('Déposer le sujet')}
+                    </PrimaryButton>
+                    {available && (
+                        <IconAction
+                            label={removeLabel}
+                            icon="delete"
+                            tone="danger"
+                            onClick={() => setConfirmDelete(true)}
+                        />
+                    )}
+                </form>
+            )}
             <Modal show={confirmDelete} maxWidth="md" onClose={() => setConfirmDelete(false)}>
                 <div className="p-6">
                     <h2 className="text-lg font-medium text-on-surface">{t('Êtes-vous sûr ?')}</h2>
@@ -1072,6 +1108,8 @@ function GroupSubjectForm({ project, group, cohortSize = 1 }) {
     const [confirmDelete, setConfirmDelete] = useState(false);
     const [inputKey, setInputKey] = useState(0);
     const available = Boolean(group.subject?.available);
+    const settled = subjectDocumentSettled(project, available);
+    const removeLabel = t('Effacer le sujet');
 
     const upload = (e) => {
         e.preventDefault();
@@ -1099,47 +1137,48 @@ function GroupSubjectForm({ project, group, cohortSize = 1 }) {
                     : t("Seul ce groupe voit ce fichier. Ce n'est pas le livrable.")}
             </p>
             {available && (
-                <a
+                <SubjectDocumentRow
                     href={group.subject.url}
-                    className="mt-2 inline-flex items-center gap-1 text-sm font-medium text-primary underline decoration-rose/60 underline-offset-2 hover:decoration-rose"
-                >
-                    <Icon name="download" className="text-base" />
-                    {group.subject.name || t('Télécharger le sujet')}
-                </a>
+                    name={group.subject.name || t('Télécharger le sujet')}
+                    onRemove={settled ? () => setConfirmDelete(true) : null}
+                    removeLabel={removeLabel}
+                />
             )}
-            <form onSubmit={upload} className="mt-3 space-y-2">
-                <InputLabel
-                    htmlFor={`group-subject-${group.id}`}
-                    value={available ? t('Remplacer le sujet') : t('Fichier du sujet')}
-                />
-                <input
-                    key={inputKey}
-                    id={`group-subject-${group.id}`}
-                    type="file"
-                    onChange={(e) => setData('subject', e.target.files?.[0] ?? null)}
-                    className={fileFieldClass()}
-                    required
-                />
-                <p className="text-xs text-on-surface/60">
-                    {t('Taille maximale : :limit Mo.', { limit: maxUploadMegabytes })}
-                </p>
-                <InputError message={data.subject ? errors.subject : ''} className="mt-2" />
-                <div className="flex flex-wrap items-center gap-3">
-                    <PrimaryButton disabled={processing}>
-                        {available ? t('Remplacer') : t('Déposer le sujet')}
-                    </PrimaryButton>
-                    {available && (
-                        <button
-                            type="button"
-                            onClick={() => setConfirmDelete(true)}
-                            className="inline-flex items-center gap-1 text-sm font-medium text-red-700"
-                        >
-                            <Icon name="delete" className="text-base" />
-                            {t('Effacer le sujet')}
-                        </button>
-                    )}
-                </div>
-            </form>
+            {!settled && (
+                <form onSubmit={upload} className="mt-3 space-y-2">
+                    <InputLabel
+                        htmlFor={`group-subject-${group.id}`}
+                        value={available ? t('Remplacer le sujet') : t('Fichier du sujet')}
+                    />
+                    <input
+                        key={inputKey}
+                        id={`group-subject-${group.id}`}
+                        type="file"
+                        onChange={(e) => setData('subject', e.target.files?.[0] ?? null)}
+                        className={fileFieldClass()}
+                        required
+                    />
+                    <p className="text-xs text-on-surface/60">
+                        {t('Taille maximale : :limit Mo.', { limit: maxUploadMegabytes })}
+                    </p>
+                    <InputError message={data.subject ? errors.subject : ''} className="mt-2" />
+                    <div className="flex flex-wrap items-center gap-3">
+                        <PrimaryButton disabled={processing}>
+                            {available ? t('Remplacer') : t('Déposer le sujet')}
+                        </PrimaryButton>
+                        {available && (
+                            <button
+                                type="button"
+                                onClick={() => setConfirmDelete(true)}
+                                className="inline-flex items-center gap-1 text-sm font-medium text-red-700"
+                            >
+                                <Icon name="delete" className="text-base" />
+                                {removeLabel}
+                            </button>
+                        )}
+                    </div>
+                </form>
+            )}
             <Modal show={confirmDelete} maxWidth="md" onClose={() => setConfirmDelete(false)}>
                 <div className="p-6">
                     <h2 className="text-lg font-medium text-on-surface">{t('Êtes-vous sûr ?')}</h2>
