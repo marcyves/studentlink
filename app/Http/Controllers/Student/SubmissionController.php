@@ -11,6 +11,7 @@ use App\Models\Submission;
 use App\Rules\YoutubeUrl;
 use App\Services\CourseActivityRecorder;
 use App\Services\GroupDeliverableService;
+use App\Support\UploadLimit;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
@@ -78,7 +79,10 @@ class SubmissionController extends Controller
             'file.file' => __('Déposez un fichier valide.'),
             'file.image' => __('Le fichier doit être une image.'),
             'file.mimetypes' => __('Le fichier doit être une vidéo.'),
-            'file.max' => __('Le fichier dépasse la taille autorisée.'),
+            'file.uploaded' => __('Le serveur a refusé le fichier avant l\'enregistrement. Sa limite d\'envoi est trop basse pour ce fichier.'),
+            'file.max' => __('Le fichier dépasse la taille autorisée (:limit Mo).', [
+                'limit' => UploadLimit::megabytes(),
+            ]),
             'url.required' => __('Indiquez une adresse.'),
             'url.url' => __('Indiquez une adresse http ou https valide.'),
             'url.max' => __('Cette adresse est trop longue.'),

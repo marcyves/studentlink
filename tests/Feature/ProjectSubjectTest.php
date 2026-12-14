@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Enums\DeliverableType;
+use App\Enums\InterfaceLocale;
 use App\Enums\SubjectMode;
 use App\Enums\SubmissionStatus;
 use App\Models\Course;
@@ -445,6 +446,60 @@ class ProjectSubjectTest extends TestCase
         Storage::disk('local')->assertMissing('subjects/groups/a/sujet.pdf');
     }
 
+    public function test_professor_can_store_a_subject_pdf_larger_than_php_default_two_megabytes(): void
+    {
+        Storage::fake('local');
+
+        $professor = User::factory()->professor()->create();
+        $course = $this->course($professor);
+        $path = $this->subjectPdfLargerThanTwoMegabytes();
+
+        try {
+            $this->actingAs($professor)
+                ->post(route('professor.courses.projects.store', $course), [
+                    'title' => 'TD logistique',
+                    'description' => 'Brief au-dessus de 2 Mio.',
+                    'deliverable_type' => DeliverableType::File->value,
+                    'subject_mode' => SubjectMode::Shared->value,
+                    'subject' => new UploadedFile($path, 'brief-td1-logistique.pdf', 'application/pdf', UPLOAD_ERR_OK, true),
+                    'starts_at' => '2026-09-01',
+                    'ends_at' => '2026-10-15',
+                ])
+                ->assertRedirect(route('dashboard', absolute: false));
+        } finally {
+            @unlink($path);
+        }
+
+        $project = Project::query()->where('title', 'TD logistique')->firstOrFail();
+        $this->assertSame('brief-td1-logistique.pdf', $project->subject_original_name);
+        Storage::disk('local')->assertExists($project->subject_file_path);
+        $this->assertGreaterThan(2 * 1024 * 1024, Storage::disk('local')->size($project->subject_file_path));
+    }
+
+    public function test_subject_rejected_by_php_explains_the_upload_limit(): void
+    {
+        Storage::fake('local');
+
+        $professor = User::factory()->professor()->create([
+            'locale' => InterfaceLocale::English,
+        ]);
+        $course = $this->course($professor);
+        $path = tempnam(sys_get_temp_dir(), 'subject');
+        file_put_contents($path, '%PDF-1.7');
+
+        try {
+            $this->actingAs($professor)
+                ->post(route('professor.projects.subject.store', $this->project($course, SubjectMode::Shared)), [
+                    'subject' => new UploadedFile($path, 'brief-td1-logistique.pdf', 'application/pdf', UPLOAD_ERR_INI_SIZE, true),
+                ])
+                ->assertInvalid([
+                    'subject' => 'The server rejected the subject file before it could be saved. Its upload limit is too low for this file.',
+                ]);
+        } finally {
+            @unlink($path);
+        }
+    }
+
     public function test_subject_strings_exist_in_every_locale(): void
     {
         foreach (['en', 'it', 'es'] as $locale) {
@@ -458,11 +513,27 @@ class ProjectSubjectTest extends TestCase
                 'Le professeur crée les groupes de ce projet.',
                 "Seul ce groupe voit ce fichier. Ce n'est pas le livrable.",
                 "Tous les groupes de ce projet voient ce fichier. Ce n'est pas le livrable.",
+                "Le serveur a refusé le fichier de sujet avant l'enregistrement. Sa limite d'envoi est trop basse pour ce fichier.",
+                'Le fichier de sujet dépasse la taille autorisée (:limit Mo).',
+                'Taille maximale : :limit Mo.',
             ] as $key) {
                 $this->assertArrayHasKey($key, $translations);
                 $this->assertNotSame('', $translations[$key]);
             }
         }
+    }
+
+    private function subjectPdfLargerThanTwoMegabytes(): string
+    {
+        $path = tempnam(sys_get_temp_dir(), 'subject');
+        $handle = fopen($path, 'wb');
+        fwrite($handle, "%PDF-1.7\n");
+        $remaining = 2_198_686 - 9;
+        fwrite($handle, str_repeat("\0", $remaining - 6));
+        fwrite($handle, "\n%%EOF");
+        fclose($handle);
+
+        return $path;
     }
 
     private function course(User $professor): Course

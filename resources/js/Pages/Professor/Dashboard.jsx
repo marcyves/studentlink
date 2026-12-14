@@ -7,7 +7,7 @@ import PrimaryButton from '@/Components/PrimaryButton';
 import TextInput from '@/Components/TextInput';
 import ProfessorLayout from '@/Layouts/ProfessorLayout';
 import { useT } from '@/i18n';
-import { Head, Link, useForm } from '@inertiajs/react';
+import { Head, Link, useForm, usePage } from '@inertiajs/react';
 import { useState } from 'react';
 
 function IconAction({ label, icon, onClick, disabled = false, tone = 'primary' }) {
@@ -175,6 +175,7 @@ function DeliverableTypeSelect({ id, value, onChange, types }) {
 
 function CreateProjectForm({ course, deliverableTypes, initiallyOpen = false }) {
     const t = useT();
+    const { maxUploadMegabytes } = usePage().props;
     const { data, setData, post, processing, errors, reset, transform } = useForm({
         title: '',
         description: '',
@@ -344,7 +345,9 @@ function CreateProjectForm({ course, deliverableTypes, initiallyOpen = false }) 
                                 className="mt-1 block w-full text-sm text-on-surface/80"
                             />
                             <p className="mt-1 text-xs text-on-surface/60">
-                                {t('Vous pouvez le déposer maintenant ou plus tard. 10 Mo maximum.')}
+                                {t('Vous pouvez le déposer maintenant ou plus tard. Taille maximale : :limit Mo.', {
+                                    limit: maxUploadMegabytes,
+                                })}
                             </p>
                             <InputError message={errors.subject} className="mt-2" />
                         </div>
@@ -760,6 +763,7 @@ function fileFieldClass() {
 
 function ProjectSubjectPanel({ project }) {
     const t = useT();
+    const { maxUploadMegabytes } = usePage().props;
     const { data, setData, post, processing, errors, reset } = useForm({ subject: null });
     const remove = useForm({ confirm: true });
     const [confirmDelete, setConfirmDelete] = useState(false);
@@ -810,6 +814,9 @@ function ProjectSubjectPanel({ project }) {
                         className={fileFieldClass()}
                         required
                     />
+                    <p className="mt-1 text-xs text-on-surface/60">
+                        {t('Taille maximale : :limit Mo.', { limit: maxUploadMegabytes })}
+                    </p>
                     <InputError message={data.subject ? errors.subject : ''} className="mt-2" />
                 </div>
                 <PrimaryButton disabled={processing}>
@@ -921,6 +928,7 @@ function CreateProfessorGroupForm({ project }) {
 
 function GroupSubjectForm({ project, group }) {
     const t = useT();
+    const { maxUploadMegabytes } = usePage().props;
     const { data, setData, post, processing, errors, reset } = useForm({ subject: null });
     const remove = useForm({ confirm: true });
     const [confirmDelete, setConfirmDelete] = useState(false);
@@ -970,6 +978,9 @@ function GroupSubjectForm({ project, group }) {
                     className={fileFieldClass()}
                     required
                 />
+                <p className="text-xs text-on-surface/60">
+                    {t('Taille maximale : :limit Mo.', { limit: maxUploadMegabytes })}
+                </p>
                 <InputError message={data.subject ? errors.subject : ''} className="mt-2" />
                 <div className="flex flex-wrap items-center gap-3">
                     <PrimaryButton disabled={processing}>

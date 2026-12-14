@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Support\UploadLimit;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -9,8 +10,6 @@ use Throwable;
 
 class SubjectFileStorage
 {
-    public const MAX_KILOBYTES = 10 * 1024;
-
     /**
      * @return array{path: string, original_name: string}
      */
@@ -71,7 +70,7 @@ class SubjectFileStorage
             'subject' => [
                 $required ? 'required' : 'nullable',
                 'file',
-                'max:'.self::MAX_KILOBYTES,
+                'max:'.UploadLimit::kilobytes(),
             ],
         ];
     }
@@ -84,7 +83,10 @@ class SubjectFileStorage
         return [
             'subject.required' => __('Déposez un fichier de sujet.'),
             'subject.file' => __('Déposez un fichier de sujet valide.'),
-            'subject.max' => __('Le fichier de sujet dépasse la taille autorisée (10 Mo).'),
+            'subject.uploaded' => __('Le serveur a refusé le fichier de sujet avant l\'enregistrement. Sa limite d\'envoi est trop basse pour ce fichier.'),
+            'subject.max' => __('Le fichier de sujet dépasse la taille autorisée (:limit Mo).', [
+                'limit' => UploadLimit::megabytes(),
+            ]),
         ];
     }
 
