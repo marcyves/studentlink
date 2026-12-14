@@ -1254,6 +1254,67 @@ function subjectUploadFailed(errors = {}) {
     );
 }
 
+function GroupMemberList({ group }) {
+    const members = group.members ?? [];
+
+    if (members.length === 0) {
+        return null;
+    }
+
+    return (
+        <ul className="mt-1 list-disc space-y-0.5 pl-4 text-on-surface/80 marker:text-rose">
+            {members.map((member) => (
+                <li key={member.id} className="break-words">
+                    {member.name}
+                </li>
+            ))}
+        </ul>
+    );
+}
+
+function isHttpUrl(value) {
+    return typeof value === 'string' && /^https?:\/\//i.test(value);
+}
+
+function GroupDeliverableLink({ deliverable }) {
+    const t = useT();
+
+    if (!deliverable?.submitted) {
+        return null;
+    }
+
+    const isFile =
+        deliverable.type === 'file' ||
+        deliverable.type === 'image' ||
+        deliverable.type === 'video';
+    const href = isFile ? deliverable.url : deliverable.link;
+
+    if (!href || (!isFile && !isHttpUrl(href))) {
+        return null;
+    }
+
+    const className =
+        'mt-2 inline-flex items-center gap-1 font-medium text-primary underline decoration-rose/60 underline-offset-2 hover:decoration-rose';
+
+    if (isFile) {
+        return (
+            <a href={href} download={deliverable.original_name || true} className={className}>
+                <Icon name="download" className="text-base" />
+                {t('Télécharger :name', {
+                    name: deliverable.original_name || t('le fichier'),
+                })}
+            </a>
+        );
+    }
+
+    return (
+        <a href={href} target="_blank" rel="noopener noreferrer" className={className}>
+            <Icon name="link" className="text-base" />
+            {t('Voir le livrable')}
+        </a>
+    );
+}
+
 function ProfessorGroupRow({ project, group, sharesSubjectWith = 0 }) {
     const t = useT();
     const { errors } = usePage().props;
@@ -1264,14 +1325,16 @@ function ProfessorGroupRow({ project, group, sharesSubjectWith = 0 }) {
 
     return (
         <div>
-            <div className="flex items-center justify-between gap-3">
-                <div>
+            <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
                     <p className="font-medium text-on-surface">{group.name}</p>
                     <p className="text-on-surface/60">
                         {group.members_count > 1
                             ? t(':count membres', { count: group.members_count })
                             : t(':count membre', { count: group.members_count })}
                     </p>
+                    <GroupMemberList group={group} />
+                    <GroupDeliverableLink deliverable={group.deliverable} />
                     {perGroup && (
                         <p className="text-on-surface/60">
                             {t('Code : :code', { code: group.invite_code })}

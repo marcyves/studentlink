@@ -550,5 +550,6 @@
     "La note est un entier de 1 à :max.": "Il voto è un intero da 1 a :max.",
     "Manche :round · :team": "Turno :round · :team",
     "Ce groupe est dans une restitution lancée. Il ne peut plus être effacé.": "Questo gruppo è in una restituzione avviata. Non può più essere eliminato.",
-    "Ce sujet est lié à une restitution lancée. Il ne peut plus être modifié.": "Questo tema è legato a una restituzione avviata. Non può più essere modificato."
+    "Ce sujet est lié à une restitution lancée. Il ne peut plus être modifié.": "Questo tema è legato a una restituzione avviata. Non può più essere modificato.",
+    "Voir le livrable": "Vedi la consegna"
 }
