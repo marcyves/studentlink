@@ -103,21 +103,39 @@ function CreateGroupForm({ projects }) {
     );
 }
 
-function ProfessorProjects({ projects }) {
-    const t = useT();
+function coursesWithProjects(projects) {
+    const courses = [];
 
+    for (const project of projects) {
+        const course = project.course ?? '';
+        const existing = courses.find((entry) => entry.course === course);
+
+        if (existing) {
+            existing.projects.push(project);
+        } else {
+            courses.push({ course, projects: [project] });
+        }
+    }
+
+    return courses;
+}
+
+function ProfessorProjects({ projects }) {
     if (!projects.length) {
         return null;
     }
 
     return (
         <div className="space-y-4">
-            <p className="flex items-center gap-2 text-sm font-medium text-on-surface">
-                <Icon name="groups" className="text-primary-container" />
-                {t('Groupes du professeur')}
-            </p>
-            {projects.map((project) => (
-                <JoinProfessorProject key={project.id} project={project} />
+            {coursesWithProjects(projects).map((entry) => (
+                <div key={entry.course} className="space-y-3">
+                    <p className="text-sm font-semibold text-on-surface">{entry.course}</p>
+                    <div className="space-y-4 border-l border-line pl-3">
+                        {entry.projects.map((project) => (
+                            <JoinProfessorProject key={project.id} project={project} />
+                        ))}
+                    </div>
+                </div>
             ))}
         </div>
     );
@@ -131,29 +149,12 @@ function JoinProfessorProject({ project }) {
 
     return (
         <div className="space-y-2">
-            <p className="text-sm text-on-surface">
-                {project.course ? `${project.course} — ${project.title}` : project.title}
-            </p>
-            {project.course_description && (
-                <div>
-                    <p className="text-xs font-semibold uppercase tracking-wide text-on-surface/50">
-                        {t('Description du cours')}
-                    </p>
-                    <RichText
-                        html={project.course_description}
-                        className="mt-1 text-sm text-on-surface/70"
-                    />
-                </div>
-            )}
-            {project.description && (
-                <RichText html={project.description} className="text-sm text-on-surface/80" />
-            )}
-            <p className="text-xs text-on-surface/60">
-                {t('Les groupes sont créés par le professeur. Rejoignez le vôtre.')}
-            </p>
+            <p className="text-sm text-on-surface">{project.title}</p>
             {project.groups.length === 0 ? (
                 <p className="text-sm text-on-surface/60">
-                    {t("Aucun groupe n'a encore été créé.")}
+                    {project.has_claimed_groups
+                        ? t('Les groupes ont déjà un membre. Demandez le code à un partenaire.')
+                        : t("Aucun groupe n'a encore été créé.")}
                 </p>
             ) : (
                 <form
@@ -171,10 +172,6 @@ function JoinProfessorProject({ project }) {
                         {project.groups.map((group) => (
                             <option key={group.id} value={group.id}>
                                 {group.name}
-                                {' — '}
-                                {group.has_subject
-                                    ? t('Sujet déjà déposé')
-                                    : t('Sujet pas encore déposé')}
                             </option>
                         ))}
                     </select>

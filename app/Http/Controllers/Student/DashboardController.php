@@ -167,7 +167,23 @@ class DashboardController extends Controller
             ]);
         }
 
-        $this->joinExistingGroup($request->user(), $group, 'group_id');
+        DB::transaction(function () use ($request, $group) {
+            Group::query()->whereKey($group->id)->lockForUpdate()->first();
+
+            if ($group->members()->where('users.id', $request->user()->id)->exists()) {
+                throw ValidationException::withMessages([
+                    'group_id' => __('Vous faites déjà partie de ce groupe.'),
+                ]);
+            }
+
+            if ($group->members()->exists()) {
+                throw ValidationException::withMessages([
+                    'group_id' => __('Ce groupe a déjà un membre. Rejoignez-le avec son code.'),
+                ]);
+            }
+
+            $this->joinExistingGroup($request->user(), $group, 'group_id');
+        });
 
         return back()->with('success', __('Vous avez rejoint « :name ».', ['name' => $group->name]));
     }
@@ -299,7 +315,7 @@ class DashboardController extends Controller
      * Projects whose groups are created by the professor. Students join one of those groups.
      *
      * @param  Collection<int, Group>  $groups
-     * @return Collection<int, array{id: int, title: string, course: string, course_description: string|null, description: string|null, groups: Collection<int, array{id: int, name: string, has_subject: bool}>}>
+     * @return Collection<int, array{id: int, title: string, course: string, course_description: string|null, description: string|null, has_claimed_groups: bool, groups: Collection<int, array{id: int, name: string}>}>
      */
     private function professorLedProjects(User $user, Collection $groups): Collection
     {
@@ -309,25 +325,36 @@ class DashboardController extends Controller
             ->with(['projects' => function ($query) {
                 $query->where('subject_mode', SubjectMode::PerGroup->value)
                     ->orderBy('ends_at')
-                    ->with(['groups' => fn ($groups) => $groups->orderBy('name')->orderBy('id')]);
+                    ->with(['groups' => fn ($groups) => $groups
+                        ->withCount('members')
+                        ->orderBy('name')
+                        ->orderBy('id')]);
             }])
             ->orderBy('title')
             ->get()
             ->flatMap(function (Course $course) use ($projectIdsWithGroup) {
                 return $course->projects
                     ->reject(fn (Project $project) => $projectIdsWithGroup->contains($project->id))
-                    ->map(fn (Project $project) => [
-                        'id' => $project->id,
-                        'title' => $project->title,
-                        'course' => $course->title,
-                        'course_description' => HtmlDescription::sanitize($course->description),
-                        'description' => HtmlDescription::sanitize($project->description),
-                        'groups' => $project->groups->map(fn (Group $group) => [
-                            'id' => $group->id,
-                            'name' => $group->name,
-                            'has_subject' => filled($group->subject_file_path),
-                        ])->values(),
-                    ]);
+                    ->map(function (Project $project) use ($course) {
+                        $openGroups = $project->groups
+                            ->filter(fn (Group $group) => (int) $group->members_count === 0)
+                            ->values();
+
+                        return [
+                            'id' => $project->id,
+                            'title' => $project->title,
+                            'course' => $course->title,
+                            'course_description' => HtmlDescription::sanitize($course->description),
+                            'description' => HtmlDescription::sanitize($project->description),
+                            'has_claimed_groups' => $project->groups->contains(
+                                fn (Group $group) => (int) $group->members_count > 0,
+                            ),
+                            'groups' => $openGroups->map(fn (Group $group) => [
+                                'id' => $group->id,
+                                'name' => $group->name,
+                            ])->values(),
+                        ];
+                    });
             })
             ->values();
     }

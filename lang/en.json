@@ -436,6 +436,8 @@
     "Les groupes sont créés par le professeur. Rejoignez le vôtre.": "The professor creates the groups. Join yours.",
     "Aucun groupe n'a encore été créé.": "No group has been created yet.",
     "Rejoindre ce groupe": "Join this group",
+    "Ce groupe a déjà un membre. Rejoignez-le avec son code.": "This group already has a member. Join it with its code.",
+    "Les groupes ont déjà un membre. Demandez le code à un partenaire.": "The groups already have a member. Ask a partner for the code.",
     "Le professeur n'a pas encore déposé le sujet.": "The professor has not uploaded the subject yet.",
     "Le professeur n'a pas encore déposé le sujet de ce groupe.": "The professor has not uploaded this group's subject yet.",
     "Télécharger le sujet": "Download the subject",
