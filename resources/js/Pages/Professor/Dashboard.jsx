@@ -1011,7 +1011,7 @@ function ProjectSubjectPanel({ project }) {
     );
 }
 
-function AddSharedSubjectsForm({ project }) {
+function AddSharedSubjectsForm({ project, idSuffix = '', onDone }) {
     const t = useT();
     const { maxUploadMegabytes } = usePage().props;
     const lockedCount = project.groups_per_subject;
@@ -1022,6 +1022,7 @@ function AddSharedSubjectsForm({ project }) {
     const [inputKey, setInputKey] = useState(0);
     const perSubject = lockedCount ?? positiveCount(data.groups_per_subject);
     const subjectFileCount = Array.isArray(data.subjects) ? data.subjects.length : 0;
+    const fieldId = (name) => `${name}-${project.id}${idSuffix}`;
 
     const submit = (e) => {
         e.preventDefault();
@@ -1031,6 +1032,7 @@ function AddSharedSubjectsForm({ project }) {
             onSuccess: () => {
                 reset();
                 setInputKey((key) => key + 1);
+                onDone?.();
             },
         });
     };
@@ -1053,11 +1055,11 @@ function AddSharedSubjectsForm({ project }) {
             {!lockedCount && (
                 <div>
                     <InputLabel
-                        htmlFor={`add-groups-per-subject-${project.id}`}
+                        htmlFor={fieldId('add-groups-per-subject')}
                         value={t('Groupes par sujet')}
                     />
                     <TextInput
-                        id={`add-groups-per-subject-${project.id}`}
+                        id={fieldId('add-groups-per-subject')}
                         type="number"
                         min="1"
                         max="20"
@@ -1073,10 +1075,10 @@ function AddSharedSubjectsForm({ project }) {
                 </div>
             )}
             <div>
-                <InputLabel htmlFor={`add-subjects-${project.id}`} value={t('Fichiers des sujets')} />
+                <InputLabel htmlFor={fieldId('add-subjects')} value={t('Fichiers des sujets')} />
                 <input
                     key={inputKey}
-                    id={`add-subjects-${project.id}`}
+                    id={fieldId('add-subjects')}
                     type="file"
                     multiple
                     onChange={(e) => setData('subjects', Array.from(e.target.files ?? []))}
@@ -1287,42 +1289,85 @@ function DeleteProfessorGroupControl({ project, group, sharesSubjectWith = 0 }) 
     );
 }
 
+function subjectUploadFailed(errors = {}) {
+    return Boolean(
+        errors.subjects ||
+            errors.groups_per_subject ||
+            Object.keys(errors).some((key) => key.startsWith('subjects.')),
+    );
+}
+
 function ProfessorGroupRow({ project, group, sharesSubjectWith = 0 }) {
     const t = useT();
+    const { errors } = usePage().props;
+    const perGroup = project.subject_mode === 'per_group';
+    const [editing, setEditing] = useState(
+        () => perGroup && subjectUploadFailed(errors ?? {}) && project.groups[0]?.id === group.id,
+    );
 
     return (
-        <div className="flex items-center justify-between gap-3">
-            <div>
-                <p className="font-medium text-on-surface">{group.name}</p>
-                <p className="text-on-surface/60">
-                    {group.members_count > 1
-                        ? t(':count membres', { count: group.members_count })
-                        : t(':count membre', { count: group.members_count })}
-                </p>
-                {project.subject_mode === 'per_group' && (
+        <div>
+            <div className="flex items-center justify-between gap-3">
+                <div>
+                    <p className="font-medium text-on-surface">{group.name}</p>
                     <p className="text-on-surface/60">
-                        {t('Code : :code', { code: group.invite_code })}
+                        {group.members_count > 1
+                            ? t(':count membres', { count: group.members_count })
+                            : t(':count membre', { count: group.members_count })}
                     </p>
-                )}
+                    {perGroup && (
+                        <p className="text-on-surface/60">
+                            {t('Code : :code', { code: group.invite_code })}
+                        </p>
+                    )}
+                </div>
+                <div className="flex items-center gap-2">
+                    <span
+                        className={`rounded-full px-2 py-1 text-xs font-medium ${
+                            group.submission_status === 'submitted'
+                                ? 'bg-tertiary-container/20 text-tertiary'
+                                : 'bg-surface-container text-on-surface/70'
+                        }`}
+                    >
+                        {group.submission_label ?? '—'}
+                    </span>
+                    {perGroup && !editing && (
+                        <IconAction
+                            label={t('Modifier le groupe')}
+                            icon="edit"
+                            onClick={() => setEditing(true)}
+                        />
+                    )}
+                    {perGroup && (
+                        <DeleteProfessorGroupControl
+                            project={project}
+                            group={group}
+                            sharesSubjectWith={sharesSubjectWith}
+                        />
+                    )}
+                </div>
             </div>
-            <div className="flex items-center gap-2">
-                <span
-                    className={`rounded-full px-2 py-1 text-xs font-medium ${
-                        group.submission_status === 'submitted'
-                            ? 'bg-tertiary-container/20 text-tertiary'
-                            : 'bg-surface-container text-on-surface/70'
-                    }`}
-                >
-                    {group.submission_label ?? '—'}
-                </span>
-                {project.subject_mode === 'per_group' && (
-                    <DeleteProfessorGroupControl
+            {editing && (
+                <div className="mt-3 rounded-studentlink border border-line bg-card p-4">
+                    <div className="mb-3 flex items-center justify-between gap-3">
+                        <h4 className="text-sm font-semibold text-on-surface">
+                            {t('Modifier le groupe')}
+                        </h4>
+                        <button
+                            type="button"
+                            onClick={() => setEditing(false)}
+                            className="text-sm text-on-surface/60"
+                        >
+                            {t('Annuler')}
+                        </button>
+                    </div>
+                    <AddSharedSubjectsForm
                         project={project}
-                        group={group}
-                        sharesSubjectWith={sharesSubjectWith}
+                        idSuffix={`-${group.id}`}
+                        onDone={() => setEditing(false)}
                     />
-                )}
-            </div>
+                </div>
+            )}
         </div>
     );
 }
@@ -1525,7 +1570,7 @@ export default function Dashboard({ courses, deliverableTypes }) {
                                 </div>
                             )}
 
-                            {project.subject_mode === 'per_group' && (
+                            {project.subject_mode === 'per_group' && project.groups.length === 0 && (
                                 <div className="border-b border-line px-4 py-3">
                                     <AddSharedSubjectsForm project={project} />
                                 </div>
