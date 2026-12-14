@@ -18,6 +18,7 @@ use App\Services\GroupDeliverableService;
 use App\Services\SubjectFileStorage;
 use App\Support\DeliverablePresenter;
 use App\Support\HtmlDescription;
+use App\Support\SameSubjectGroups;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -337,11 +338,27 @@ class DashboardController extends Controller
     {
         return [
             'groups' => $groups->count(),
-            'pendingEvaluations' => PeerEvaluation::query()
-                ->where('reviewer_id', $user->id)
-                ->where('status', PeerEvaluationStatus::Pending)
-                ->count(),
+            'pendingEvaluations' => $this->pendingEvaluationCount($user),
         ];
+    }
+
+    private function pendingEvaluationCount(User $user): int
+    {
+        $pending = PeerEvaluation::query()
+            ->where('reviewer_id', $user->id)
+            ->where('status', PeerEvaluationStatus::Pending)
+            ->with(['project', 'revieweeGroup'])
+            ->get();
+
+        if ($pending->isEmpty()) {
+            return 0;
+        }
+
+        $context = SameSubjectGroups::forReviewer($user->id, $pending->pluck('project_id'));
+
+        return $pending
+            ->reject(fn (PeerEvaluation $evaluation) => $context->blocks($evaluation))
+            ->count();
     }
 
     /**

@@ -4,8 +4,10 @@ namespace App\Services;
 
 use App\Enums\EvaluationType;
 use App\Enums\PeerEvaluationStatus;
+use App\Models\Group;
 use App\Models\PeerEvaluation;
 use App\Models\Project;
+use App\Support\SameSubjectGroups;
 
 class PeerEvaluationSyncService
 {
@@ -27,7 +29,7 @@ class PeerEvaluationSyncService
 
     public function syncForUserProjects(int $userId): void
     {
-        $projectIds = \App\Models\Group::query()
+        $projectIds = Group::query()
             ->whereHas('members', fn ($q) => $q->where('users.id', $userId))
             ->pluck('project_id')
             ->unique();
@@ -62,6 +64,10 @@ class PeerEvaluationSyncService
     {
         foreach ($groups as $targetGroup) {
             if ($targetGroup->id === $reviewerGroup->id) {
+                continue;
+            }
+
+            if (SameSubjectGroups::share($project, $reviewerGroup, $targetGroup)) {
                 continue;
             }
 
