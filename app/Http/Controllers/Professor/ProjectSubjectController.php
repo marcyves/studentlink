@@ -7,6 +7,7 @@ use App\Enums\SubmissionStatus;
 use App\Http\Controllers\Controller;
 use App\Models\Group;
 use App\Models\Project;
+use App\Services\SharedSubjectGroups;
 use App\Services\SubjectFileStorage;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -15,6 +16,7 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\StreamedResponse;
+use Throwable;
 
 class ProjectSubjectController extends Controller
 {
@@ -69,6 +71,48 @@ class ProjectSubjectController extends Controller
         return $this->files->download($project->subject_file_path, $project->subject_original_name);
     }
 
+    public function storeSharedSubjects(Request $request, Project $project, SharedSubjectGroups $shared): RedirectResponse
+    {
+        $this->ensureOwner($request, $project);
+        $this->ensurePerGroup($project);
+
+        $storedCount = $project->groups_per_subject;
+        $validated = $request->validate(
+            $shared->rules(includeCount: $storedCount === null),
+            $shared->messages(),
+        );
+        $perSubject = $storedCount ?? (int) $validated['groups_per_subject'];
+        $storedPaths = [];
+
+        try {
+            $created = DB::transaction(function () use ($perSubject, $project, $request, $shared, $storedCount, &$storedPaths) {
+                if ($storedCount === null) {
+                    $project->update(['groups_per_subject' => $perSubject]);
+                }
+
+                $uploads = $request->file('subjects', []);
+                $uploads = is_array($uploads) ? $uploads : [$uploads];
+                $created = $shared->create($project, $request->user(), $perSubject, $uploads, $storedPaths);
+
+                if ($created < 1) {
+                    throw ValidationException::withMessages([
+                        'subjects' => __('Déposez au moins un fichier de sujet.'),
+                    ]);
+                }
+
+                return $created;
+            });
+        } catch (Throwable $exception) {
+            foreach ($storedPaths as $path) {
+                $this->files->delete($path);
+            }
+
+            throw $exception;
+        }
+
+        return back()->with('success', $shared->createdMessage($created, $perSubject));
+    }
+
     public function storeGroup(Request $request, Project $project): RedirectResponse
     {
         $this->ensureOwner($request, $project);
@@ -111,10 +155,9 @@ class ProjectSubjectController extends Controller
         $this->confirm($request, __('Confirmez la suppression du groupe.'));
 
         $group->load(['submission', 'submissionArchives']);
+        $subjectPath = $group->subject_file_path;
 
-        DB::transaction(function () use ($group) {
-            $this->files->delete($group->subject_file_path);
-
+        DB::transaction(function () use ($group, $project, $subjectPath) {
             $paths = collect([$group->submission?->file_path])
                 ->merge($group->submissionArchives->pluck('file_path'))
                 ->filter();
@@ -124,6 +167,14 @@ class ProjectSubjectController extends Controller
             }
 
             $group->delete();
+
+            $stillShared = filled($subjectPath) && $project->groups()
+                ->where('subject_file_path', $subjectPath)
+                ->exists();
+
+            if (! $stillShared) {
+                $this->files->delete($subjectPath);
+            }
         });
 
         return back()->with('success', __('Groupe effacé.'));
@@ -136,19 +187,31 @@ class ProjectSubjectController extends Controller
         $this->ensureGroup($project, $group);
 
         $validated = $request->validate($this->files->rules(), $this->files->messages());
-        $replaced = filled($group->subject_file_path);
+        $previous = $group->subject_file_path;
+        $replaced = filled($previous);
+        $targets = filled($previous)
+            ? $project->groups()->where('subject_file_path', $previous)->get()
+            : collect([$group]);
 
         $this->files->swap(
             $validated['subject'],
-            'subjects/groups/'.$group->id,
-            $group->subject_file_path,
-            function (array $stored) use ($group) {
-                $group->update([
-                    'subject_file_path' => $stored['path'],
-                    'subject_original_name' => $stored['original_name'],
-                ]);
+            'subjects/projects/'.$project->id,
+            $previous,
+            function (array $stored) use ($targets) {
+                foreach ($targets as $target) {
+                    $target->update([
+                        'subject_file_path' => $stored['path'],
+                        'subject_original_name' => $stored['original_name'],
+                    ]);
+                }
             },
         );
+
+        $count = $targets->count();
+
+        if ($count > 1) {
+            return back()->with('success', __('Sujet remplacé pour :count groupes.', ['count' => $count]));
+        }
 
         return back()->with('success', $replaced ? __('Sujet remplacé.') : __('Sujet déposé.'));
     }
@@ -160,11 +223,19 @@ class ProjectSubjectController extends Controller
         $this->ensureGroup($project, $group);
         $this->confirm($request, __('Confirmez la suppression du sujet.'));
 
-        $this->files->delete($group->subject_file_path);
-        $group->update([
-            'subject_file_path' => null,
-            'subject_original_name' => null,
-        ]);
+        $path = $group->subject_file_path;
+        $targets = filled($path)
+            ? $project->groups()->where('subject_file_path', $path)->get()
+            : collect([$group]);
+
+        foreach ($targets as $target) {
+            $target->update([
+                'subject_file_path' => null,
+                'subject_original_name' => null,
+            ]);
+        }
+
+        $this->files->delete($path);
 
         return back()->with('success', __('Sujet effacé.'));
     }

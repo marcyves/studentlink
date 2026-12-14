@@ -184,6 +184,8 @@ function CreateProjectForm({ course, deliverableTypes, initiallyOpen = false }) 
         deliverable_type: 'none',
         subject_mode: 'shared',
         subject: null,
+        groups_per_subject: '',
+        subjects: [],
         starts_at: '',
         ends_at: '',
     });
@@ -195,16 +197,22 @@ function CreateProjectForm({ course, deliverableTypes, initiallyOpen = false }) 
                     errors.ends_at ||
                     errors.deliverable_type ||
                     errors.subject ||
-                    errors.subject_mode,
+                    errors.subjects ||
+                    errors.groups_per_subject ||
+                    errors.subject_mode ||
+                    Object.keys(errors).some((key) => key.startsWith('subjects.')),
             ),
     );
+    const perSubject = positiveCount(data.groups_per_subject);
+    const subjectFileCount = Array.isArray(data.subjects) ? data.subjects.length : 0;
 
     const submit = (e) => {
         e.preventDefault();
-        transform((payload) => ({
-            ...payload,
-            subject: payload.subject_mode === 'shared' ? payload.subject : null,
-        }));
+        transform((payload) =>
+            payload.subject_mode === 'per_group'
+                ? { ...payload, subject: null }
+                : { ...payload, subjects: [], groups_per_subject: '' },
+        );
         post(route('professor.courses.projects.store', course.id), {
             preserveScroll: true,
             forceFormData: true,
@@ -297,7 +305,7 @@ function CreateProjectForm({ course, deliverableTypes, initiallyOpen = false }) 
                                     value: 'per_group',
                                     label: t('Sujets par groupe'),
                                     hint: t(
-                                        'Vous créez les groupes, puis un fichier de sujet pour chacun.',
+                                        'Vous indiquez combien de groupes partagent chaque sujet. L\'application crée les groupes à partir des fichiers.',
                                     ),
                                 },
                             ].map((mode) => (
@@ -354,11 +362,61 @@ function CreateProjectForm({ course, deliverableTypes, initiallyOpen = false }) 
                             <InputError message={errors.subject} className="mt-2" />
                         </div>
                     ) : (
-                        <p className="text-xs text-on-surface/60">
-                            {t(
-                                'Après la création, ajoutez chaque groupe, puis déposez son sujet.',
+                        <div className="space-y-3">
+                            <div>
+                                <InputLabel
+                                    htmlFor={`groups-per-subject-${course.id}`}
+                                    value={t('Groupes par sujet')}
+                                />
+                                <TextInput
+                                    id={`groups-per-subject-${course.id}`}
+                                    type="number"
+                                    min="1"
+                                    max="20"
+                                    step="1"
+                                    inputMode="numeric"
+                                    value={data.groups_per_subject}
+                                    onChange={(e) => setData('groups_per_subject', e.target.value)}
+                                    className="mt-1 block w-full"
+                                    placeholder="2"
+                                    required
+                                />
+                                <p className="mt-1 text-xs text-on-surface/60">
+                                    {t(
+                                        'Combien de groupes sont créés avec chaque sujet. 4 fichiers et 2 groupes par sujet créent 8 groupes : chaque fichier est utilisé par 2 groupes.',
+                                    )}
+                                </p>
+                                <InputError message={errors.groups_per_subject} className="mt-2" />
+                            </div>
+                            <div>
+                                <InputLabel
+                                    htmlFor={`project-subjects-${course.id}`}
+                                    value={t('Fichiers des sujets')}
+                                />
+                                <input
+                                    id={`project-subjects-${course.id}`}
+                                    type="file"
+                                    multiple
+                                    onChange={(e) =>
+                                        setData('subjects', Array.from(e.target.files ?? []))
+                                    }
+                                    className="mt-1 block w-full text-sm text-on-surface/80"
+                                    required
+                                />
+                                <p className="mt-1 text-xs text-on-surface/60">
+                                    {t('Taille maximale : :limit Mo.', { limit: maxUploadMegabytes })}
+                                </p>
+                                <InputError
+                                    message={fieldError(errors, 'subjects')}
+                                    className="mt-2"
+                                />
+                            </div>
+                            {perSubject && subjectFileCount > 0 && (
+                                <p className="text-sm font-medium text-on-surface">
+                                    {assignmentPreview(t, subjectFileCount, perSubject)}
+                                </p>
                             )}
-                        </p>
+                        </div>
                     )}
 
                     <div>
@@ -762,6 +820,58 @@ function fileFieldClass() {
     return 'mt-1 block w-full text-sm text-on-surface/80';
 }
 
+function positiveCount(value) {
+    const parsed = Number(value);
+
+    return Number.isInteger(parsed) && parsed >= 1 && parsed <= 20 ? parsed : null;
+}
+
+function assignmentPreview(t, files, per) {
+    const total = files * per;
+
+    if (per === 1) {
+        return t(':files fichiers : :total groupes seront créés, un sujet par groupe.', {
+            files,
+            total,
+        });
+    }
+
+    return t(':files fichiers et :per groupes par sujet : :total groupes seront créés.', {
+        files,
+        per,
+        total,
+    });
+}
+
+function fieldError(errors, name) {
+    if (errors[name]) {
+        return errors[name];
+    }
+
+    const key = Object.keys(errors).find((entry) => entry.startsWith(`${name}.`));
+
+    return key ? errors[key] : '';
+}
+
+function subjectCohorts(groups) {
+    const cohorts = [];
+    const seen = new Map();
+
+    groups.forEach((group) => {
+        const key = group.subject_share || `solo-${group.id}`;
+
+        if (!seen.has(key)) {
+            const cohort = { key, groups: [] };
+            seen.set(key, cohort);
+            cohorts.push(cohort);
+        }
+
+        seen.get(key).groups.push(group);
+    });
+
+    return cohorts;
+}
+
 function ProjectSubjectPanel({ project }) {
     const t = useT();
     const { maxUploadMegabytes } = usePage().props;
@@ -867,67 +977,96 @@ function ProjectSubjectPanel({ project }) {
     );
 }
 
-function CreateProfessorGroupForm({ project }) {
+function AddSharedSubjectsForm({ project }) {
     const t = useT();
-    const { data, setData, post, processing, errors, reset } = useForm({ name: '' });
-    const [open, setOpen] = useState(() => Boolean(errors.name));
+    const { maxUploadMegabytes } = usePage().props;
+    const lockedCount = project.groups_per_subject;
+    const { data, setData, post, processing, errors, reset } = useForm({
+        groups_per_subject: lockedCount ?? '',
+        subjects: [],
+    });
+    const [inputKey, setInputKey] = useState(0);
+    const perSubject = lockedCount ?? positiveCount(data.groups_per_subject);
+    const subjectFileCount = Array.isArray(data.subjects) ? data.subjects.length : 0;
 
     const submit = (e) => {
         e.preventDefault();
-        post(route('professor.projects.groups.store', project.id), {
+        post(route('professor.projects.subjects.store', project.id), {
             preserveScroll: true,
+            forceFormData: true,
             onSuccess: () => {
                 reset();
-                setOpen(false);
+                setInputKey((key) => key + 1);
             },
         });
     };
 
-    if (!open) {
-        return (
-            <button
-                type="button"
-                onClick={() => setOpen(true)}
-                className="inline-flex items-center gap-2 rounded-studentlink border border-primary-container/30 bg-card px-3 py-2 text-sm font-medium text-primary-container"
-            >
-                <Icon name="group_add" className="text-base" />
-                {t('Nouveau groupe')}
-            </button>
-        );
-    }
-
     return (
         <form onSubmit={submit} className="space-y-3">
-            <h4 className="text-sm font-semibold text-on-surface">{t('Nouveau groupe')}</h4>
+            <h4 className="text-sm font-semibold text-on-surface">
+                {project.groups.length > 0 ? t('Ajouter des sujets') : t('Créer les groupes')}
+            </h4>
             <p className="text-xs text-on-surface/60">
-                {t('Vous créez les groupes, puis un fichier de sujet pour chacun.')}
+                {lockedCount
+                    ? t(
+                          'Les nouveaux fichiers utilisent le même nombre : :per groupes par sujet.',
+                          { per: lockedCount },
+                      )
+                    : t(
+                          'Indiquez combien de groupes partagent chaque sujet, puis déposez les fichiers.',
+                      )}
             </p>
+            {!lockedCount && (
+                <div>
+                    <InputLabel
+                        htmlFor={`add-groups-per-subject-${project.id}`}
+                        value={t('Groupes par sujet')}
+                    />
+                    <TextInput
+                        id={`add-groups-per-subject-${project.id}`}
+                        type="number"
+                        min="1"
+                        max="20"
+                        step="1"
+                        inputMode="numeric"
+                        value={data.groups_per_subject}
+                        onChange={(e) => setData('groups_per_subject', e.target.value)}
+                        className="mt-1 block w-full"
+                        placeholder="2"
+                        required
+                    />
+                    <InputError message={errors.groups_per_subject} className="mt-2" />
+                </div>
+            )}
             <div>
-                <InputLabel htmlFor={`group-name-${project.id}`} value={t('Nom du groupe')} />
-                <TextInput
-                    id={`group-name-${project.id}`}
-                    value={data.name}
-                    onChange={(e) => setData('name', e.target.value)}
-                    className="mt-1 block w-full"
+                <InputLabel htmlFor={`add-subjects-${project.id}`} value={t('Fichiers des sujets')} />
+                <input
+                    key={inputKey}
+                    id={`add-subjects-${project.id}`}
+                    type="file"
+                    multiple
+                    onChange={(e) => setData('subjects', Array.from(e.target.files ?? []))}
+                    className={fileFieldClass()}
                     required
                 />
-                <InputError message={errors.name} className="mt-2" />
+                <p className="mt-1 text-xs text-on-surface/60">
+                    {t('Taille maximale : :limit Mo.', { limit: maxUploadMegabytes })}
+                </p>
+                <InputError message={fieldError(errors, 'subjects')} className="mt-2" />
             </div>
-            <div className="flex items-center gap-3">
-                <PrimaryButton disabled={processing}>{t('Créer le groupe')}</PrimaryButton>
-                <button
-                    type="button"
-                    onClick={() => setOpen(false)}
-                    className="text-sm text-on-surface/60"
-                >
-                    {t('Annuler')}
-                </button>
-            </div>
+            {perSubject && subjectFileCount > 0 && (
+                <p className="text-sm font-medium text-on-surface">
+                    {assignmentPreview(t, subjectFileCount, perSubject)}
+                </p>
+            )}
+            <PrimaryButton disabled={processing}>
+                {project.groups.length > 0 ? t('Ajouter des sujets') : t('Créer les groupes')}
+            </PrimaryButton>
         </form>
     );
 }
 
-function GroupSubjectForm({ project, group }) {
+function GroupSubjectForm({ project, group, cohortSize = 1 }) {
     const t = useT();
     const { maxUploadMegabytes } = usePage().props;
     const { data, setData, post, processing, errors, reset } = useForm({ subject: null });
@@ -952,10 +1091,14 @@ function GroupSubjectForm({ project, group }) {
         <div className="mt-3 rounded-studentlink border border-primary-container/15 bg-surface-container/40 p-3">
             <p className="flex items-center gap-1 text-xs font-semibold uppercase tracking-wide text-on-surface/50">
                 <Icon name="description" className="text-base" />
-                {t('Sujet du groupe')}
+                {cohortSize > 1 ? t('Sujet partagé') : t('Sujet du groupe')}
             </p>
             <p className="mt-1 text-xs text-on-surface/60">
-                {t("Seul ce groupe voit ce fichier. Ce n'est pas le livrable.")}
+                {cohortSize > 1
+                    ? t("Ce fichier est partagé par :count groupes. Ce n'est pas le livrable.", {
+                          count: cohortSize,
+                      })
+                    : t("Seul ce groupe voit ce fichier. Ce n'est pas le livrable.")}
             </p>
             {available && (
                 <a
@@ -1003,9 +1146,14 @@ function GroupSubjectForm({ project, group }) {
                 <div className="p-6">
                     <h2 className="text-lg font-medium text-on-surface">{t('Êtes-vous sûr ?')}</h2>
                     <p className="mt-2 text-sm text-on-surface/70">
-                        {t(
-                            'Le fichier du sujet de ce groupe sera effacé. Le groupe et son livrable restent.',
-                        )}
+                        {cohortSize > 1
+                            ? t(
+                                  'Ce fichier est partagé par :count groupes. Il sera effacé pour chacun. Les groupes et les livrables restent.',
+                                  { count: cohortSize },
+                              )
+                            : t(
+                                  'Le fichier du sujet de ce groupe sera effacé. Le groupe et son livrable restent.',
+                              )}
                     </p>
                     <InputError message={remove.errors.confirm} className="mt-2" />
                     <div className="mt-6 flex justify-end gap-3">
@@ -1042,7 +1190,7 @@ function GroupSubjectForm({ project, group }) {
     );
 }
 
-function DeleteProfessorGroupControl({ project, group }) {
+function DeleteProfessorGroupControl({ project, group, sharesSubjectWith = 0 }) {
     const t = useT();
     const { delete: destroy, processing, errors } = useForm({ confirm: true });
     const [open, setOpen] = useState(false);
@@ -1060,9 +1208,18 @@ function DeleteProfessorGroupControl({ project, group }) {
                 <div className="p-6">
                     <h2 className="text-lg font-medium text-on-surface">{t('Êtes-vous sûr ?')}</h2>
                     <p className="mt-2 text-sm text-on-surface/70">
-                        {t(
-                            'Ce groupe et son sujet seront effacés. Les étudiants restent inscrits au cours.',
-                        )}
+                        {sharesSubjectWith > 1
+                            ? t(
+                                  'Ce groupe sera effacé. Le sujet reste pour les :count autres groupes qui le partagent. Les étudiants restent inscrits au cours.',
+                                  { count: sharesSubjectWith },
+                              )
+                            : sharesSubjectWith === 1
+                              ? t(
+                                    "Ce groupe sera effacé. Le sujet reste pour l'autre groupe qui le partage. Les étudiants restent inscrits au cours.",
+                                )
+                              : t(
+                                    'Ce groupe et son sujet seront effacés. Les étudiants restent inscrits au cours.',
+                                )}
                     </p>
                     <InputError message={errors.confirm} className="mt-2" />
                     <div className="mt-6 flex justify-end gap-3">
@@ -1090,6 +1247,46 @@ function DeleteProfessorGroupControl({ project, group }) {
                 </div>
             </Modal>
         </>
+    );
+}
+
+function ProfessorGroupRow({ project, group, sharesSubjectWith = 0 }) {
+    const t = useT();
+
+    return (
+        <div className="flex items-center justify-between gap-3">
+            <div>
+                <p className="font-medium text-on-surface">{group.name}</p>
+                <p className="text-on-surface/60">
+                    {group.members_count > 1
+                        ? t(':count membres', { count: group.members_count })
+                        : t(':count membre', { count: group.members_count })}
+                </p>
+                {project.subject_mode === 'per_group' && (
+                    <p className="text-on-surface/60">
+                        {t('Code : :code', { code: group.invite_code })}
+                    </p>
+                )}
+            </div>
+            <div className="flex items-center gap-2">
+                <span
+                    className={`rounded-full px-2 py-1 text-xs font-medium ${
+                        group.submission_status === 'submitted'
+                            ? 'bg-tertiary-container/20 text-tertiary'
+                            : 'bg-surface-container text-on-surface/70'
+                    }`}
+                >
+                    {group.submission_label ?? '—'}
+                </span>
+                {project.subject_mode === 'per_group' && (
+                    <DeleteProfessorGroupControl
+                        project={project}
+                        group={group}
+                        sharesSubjectWith={sharesSubjectWith}
+                    />
+                )}
+            </div>
+        </div>
     );
 }
 
@@ -1211,7 +1408,13 @@ export default function Dashboard({ courses, deliverableTypes }) {
                                         />
                                     )}
                                     <p className="text-xs text-on-surface/60">
-                                        {projectPeriod(project, t)} · {t('Livrable : :label', { label: project.deliverable_label })} · {t('Sujet : :label', { label: project.subject_label })} ·{' '}
+                                        {projectPeriod(project, t)} · {t('Livrable : :label', { label: project.deliverable_label })} · {t('Sujet : :label', { label: project.subject_label })}
+                                        {project.groups_per_subject > 1
+                                            ? ` · ${t(':per groupes par sujet', { per: project.groups_per_subject })}`
+                                            : project.groups_per_subject === 1
+                                              ? ` · ${t('1 groupe par sujet')}`
+                                              : ''}
+                                        {' · '}
                                         {project.groups_count > 1
                                             ? t(':count groupes', { count: project.groups_count })
                                             : t(':count groupe', { count: project.groups_count })}
@@ -1272,7 +1475,7 @@ export default function Dashboard({ courses, deliverableTypes }) {
 
                             {project.subject_mode === 'per_group' && (
                                 <div className="border-b border-primary-container/10 px-4 py-3">
-                                    <CreateProfessorGroupForm project={project} />
+                                    <AddSharedSubjectsForm project={project} />
                                 </div>
                             )}
 
@@ -1280,57 +1483,34 @@ export default function Dashboard({ courses, deliverableTypes }) {
                                 {project.groups.length === 0 ? (
                                     <p className="px-4 py-6 text-sm text-on-surface/50">
                                         {project.subject_mode === 'per_group'
-                                            ? t(
-                                                  'Aucun groupe. Créez-les avant de déposer leur sujet.',
-                                              )
+                                            ? t('Aucun groupe. Déposez les fichiers de sujet pour les créer.')
                                             : t('Aucun groupe constitué.')}
                                     </p>
+                                ) : project.subject_mode === 'per_group' ? (
+                                    subjectCohorts(project.groups).map((cohort) => (
+                                        <div key={cohort.key} className="px-4 py-3 text-sm">
+                                            <GroupSubjectForm
+                                                project={project}
+                                                group={cohort.groups[0]}
+                                                cohortSize={cohort.groups.length}
+                                            />
+                                            <ul className="mt-3 space-y-3">
+                                                {cohort.groups.map((group) => (
+                                                    <li key={group.id}>
+                                                        <ProfessorGroupRow
+                                                            project={project}
+                                                            group={group}
+                                                            sharesSubjectWith={cohort.groups.length - 1}
+                                                        />
+                                                    </li>
+                                                ))}
+                                            </ul>
+                                        </div>
+                                    ))
                                 ) : (
                                     project.groups.map((group) => (
                                         <div key={group.id} className="px-4 py-3 text-sm">
-                                            <div className="flex items-center justify-between gap-3">
-                                                <div>
-                                                    <p className="font-medium text-on-surface">
-                                                        {group.name}
-                                                    </p>
-                                                    <p className="text-on-surface/60">
-                                                        {group.members_count > 1
-                                                            ? t(':count membres', {
-                                                                  count: group.members_count,
-                                                            })
-                                                            : t(':count membre', {
-                                                                  count: group.members_count,
-                                                            })}
-                                                    </p>
-                                                    {project.subject_mode === 'per_group' && (
-                                                        <p className="text-on-surface/60">
-                                                            {t('Code : :code', {
-                                                                code: group.invite_code,
-                                                            })}
-                                                        </p>
-                                                    )}
-                                                </div>
-                                                <div className="flex items-center gap-2">
-                                                    <span
-                                                        className={`rounded-full px-2 py-1 text-xs font-medium ${
-                                                            group.submission_status === 'submitted'
-                                                                ? 'bg-tertiary-container/20 text-tertiary'
-                                                                : 'bg-surface-container text-on-surface/70'
-                                                        }`}
-                                                    >
-                                                        {group.submission_label ?? '—'}
-                                                    </span>
-                                                    {project.subject_mode === 'per_group' && (
-                                                        <DeleteProfessorGroupControl
-                                                            project={project}
-                                                            group={group}
-                                                        />
-                                                    )}
-                                                </div>
-                                            </div>
-                                            {project.subject_mode === 'per_group' && (
-                                                <GroupSubjectForm project={project} group={group} />
-                                            )}
+                                            <ProfessorGroupRow project={project} group={group} />
                                         </div>
                                     ))
                                 )}

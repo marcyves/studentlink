@@ -52,6 +52,7 @@ class DashboardController extends Controller
                         'deliverable_label' => ($project->deliverable_type ?? DeliverableType::None)->label(),
                         'subject_mode' => $project->subjectMode()->value,
                         'subject_label' => $project->subjectMode()->label(),
+                        'groups_per_subject' => $project->groups_per_subject,
                         'subject' => [
                             'available' => filled($project->subject_file_path),
                             'name' => $project->subject_original_name,
@@ -70,13 +71,16 @@ class DashboardController extends Controller
                             'name' => $project->rubric->name,
                             'criteria_count' => $project->rubric->criteria->count(),
                         ] : null,
-                        'groups' => $project->groups->map(fn (Group $group) => [
+                        'groups' => $project->groups->sortBy('id')->values()->map(fn (Group $group) => [
                             'id' => $group->id,
                             'name' => $group->name,
                             'invite_code' => $group->invite_code,
                             'members_count' => $group->members->count(),
                             'submission_status' => $group->submission?->status->value,
                             'submission_label' => $group->submission?->status->label(),
+                            'subject_share' => filled($group->subject_file_path)
+                                ? substr(hash('sha256', $group->subject_file_path), 0, 12)
+                                : null,
                             'subject' => [
                                 'available' => filled($group->subject_file_path),
                                 'name' => $group->subject_original_name,

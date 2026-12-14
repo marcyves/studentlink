@@ -17,6 +17,7 @@ class Project extends Model
         'description',
         'deliverable_type',
         'subject_mode',
+        'groups_per_subject',
         'subject_file_path',
         'subject_original_name',
         'starts_at',
@@ -28,6 +29,7 @@ class Project extends Model
         return [
             'deliverable_type' => DeliverableType::class,
             'subject_mode' => SubjectMode::class,
+            'groups_per_subject' => 'integer',
             'starts_at' => 'datetime',
             'ends_at' => 'datetime',
         ];

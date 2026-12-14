@@ -53,6 +53,8 @@ class ProjectSubjectTest extends TestCase
 
         $project = Project::query()->where('title', 'Étude de cas')->firstOrFail();
         $this->assertSame(SubjectMode::Shared, $project->subject_mode);
+        $this->assertNull($project->groups_per_subject);
+        $this->assertSame(0, $project->groups()->count());
         $this->assertSame('sujet-commun.pdf', $project->subject_original_name);
         Storage::disk('local')->assertExists($project->subject_file_path);
         $this->assertStringStartsWith('subjects/projects/', $project->subject_file_path);
@@ -66,6 +68,7 @@ class ProjectSubjectTest extends TestCase
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->where('courses.0.projects.0.subject_mode', 'shared')
+                ->where('courses.0.projects.0.groups_per_subject', null)
                 ->where('courses.0.projects.0.subject_label', 'Sujet unique')
                 ->where('courses.0.projects.0.subject.available', true)
                 ->where('courses.0.projects.0.subject.name', 'sujet-commun.pdf')
@@ -166,6 +169,8 @@ class ProjectSubjectTest extends TestCase
                 'deliverable_type' => DeliverableType::Link->value,
                 'subject_mode' => SubjectMode::PerGroup->value,
                 'subject' => UploadedFile::fake()->create('trop-tot.pdf', 10, 'application/pdf'),
+                'groups_per_subject' => 1,
+                'subjects' => [UploadedFile::fake()->createWithContent('ignore.pdf', 'non')],
                 'starts_at' => '2026-09-01',
                 'ends_at' => '2026-12-01',
             ])
@@ -181,10 +186,46 @@ class ProjectSubjectTest extends TestCase
                 'starts_at' => '2026-09-01',
                 'ends_at' => '2026-12-01',
             ])
-            ->assertRedirect();
+            ->assertSessionHasErrors(['groups_per_subject', 'subjects']);
+
+        $this->assertDatabaseCount('projects', 0);
+
+        $this->actingAs($professor)
+            ->post(route('professor.courses.projects.store', $course), [
+                'title' => 'Sujets distincts',
+                'deliverable_type' => DeliverableType::Link->value,
+                'subject_mode' => SubjectMode::PerGroup->value,
+                'groups_per_subject' => 21,
+                'subjects' => [UploadedFile::fake()->create('gros.pdf', (20 * 1024) + 1)],
+                'starts_at' => '2026-09-01',
+                'ends_at' => '2026-12-01',
+            ])
+            ->assertSessionHasErrors(['groups_per_subject', 'subjects.0']);
+
+        $this->assertDatabaseCount('projects', 0);
+
+        $this->actingAs($professor)
+            ->post(route('professor.courses.projects.store', $course), [
+                'title' => 'Sujets distincts',
+                'deliverable_type' => DeliverableType::Link->value,
+                'subject_mode' => SubjectMode::PerGroup->value,
+                'groups_per_subject' => 1,
+                'subjects' => [
+                    UploadedFile::fake()->createWithContent('sujet-a.pdf', 'alpha-subject'),
+                    UploadedFile::fake()->createWithContent('sujet-b.pdf', 'beta-subject'),
+                ],
+                'starts_at' => '2026-09-01',
+                'ends_at' => '2026-12-01',
+            ])
+            ->assertRedirect()
+            ->assertSessionHas(
+                'success',
+                'Projet créé. 2 groupes ont été créés. Chaque sujet est utilisé par un seul groupe.',
+            );
 
         $project = Project::query()->firstOrFail();
         $this->assertSame(SubjectMode::PerGroup, $project->subject_mode);
+        $this->assertSame(1, $project->groups_per_subject);
 
         $this->actingAs($professor)
             ->post(route('professor.projects.subject.store', $project), [
@@ -203,49 +244,21 @@ class ProjectSubjectTest extends TestCase
                 'project_id' => 'Le professeur crée les groupes de ce projet.',
             ]);
 
-        $this->assertDatabaseCount('groups', 0);
-
-        $this->actingAs($professor)
-            ->post(route('professor.projects.groups.store', $project), ['name' => 'Groupe A'])
-            ->assertSessionHas('success', 'Groupe créé.');
-
-        $this->actingAs($professor)
-            ->post(route('professor.projects.groups.store', $project), ['name' => 'Groupe A'])
-            ->assertSessionHasErrors('name');
-
-        $this->actingAs($professor)
-            ->post(route('professor.projects.groups.store', $project), ['name' => 'Groupe B'])
-            ->assertRedirect();
-
-        $groupA = Group::query()->where('name', 'Groupe A')->firstOrFail();
-        $groupB = Group::query()->where('name', 'Groupe B')->firstOrFail();
+        $groupA = Group::query()->where('name', 'sujet-a')->firstOrFail();
+        $groupB = Group::query()->where('name', 'sujet-b')->firstOrFail();
         $this->assertSame($professor->id, $groupA->created_by);
         $this->assertNotNull($groupA->submission);
         $this->assertSame(SubmissionStatus::Pending, $groupA->submission->status);
         $this->assertSame(0, $groupA->members()->count());
+        $this->assertNotSame($groupA->subject_file_path, $groupB->subject_file_path);
+        Storage::disk('local')->assertExists($groupA->subject_file_path);
+        Storage::disk('public')->assertMissing($groupA->subject_file_path);
 
         $this->actingAs($intruder)
             ->post(route('professor.projects.groups.subject.store', [$project, $groupA]), [
                 'subject' => UploadedFile::fake()->createWithContent('intrus.pdf', 'non'),
             ])
             ->assertForbidden();
-
-        $this->actingAs($professor)
-            ->post(route('professor.projects.groups.subject.store', [$project, $groupA]), [
-                'subject' => UploadedFile::fake()->createWithContent('sujet-a.pdf', 'alpha-subject'),
-            ])
-            ->assertSessionHas('success', 'Sujet déposé.');
-
-        $this->actingAs($professor)
-            ->post(route('professor.projects.groups.subject.store', [$project, $groupB]), [
-                'subject' => UploadedFile::fake()->createWithContent('sujet-b.pdf', 'beta-subject'),
-            ])
-            ->assertRedirect();
-
-        $groupA->refresh();
-        $groupB->refresh();
-        Storage::disk('local')->assertExists($groupA->subject_file_path);
-        Storage::disk('public')->assertMissing($groupA->subject_file_path);
 
         $this->actingAs($alice)
             ->get(route('student.groups.index'))
@@ -257,15 +270,15 @@ class ProjectSubjectTest extends TestCase
                 ->has('professorProjects', 1)
                 ->where('professorProjects.0.title', 'Sujets distincts')
                 ->has('professorProjects.0.groups', 2)
-                ->where('professorProjects.0.groups.0.name', 'Groupe A')
+                ->where('professorProjects.0.groups.0.name', 'sujet-a')
                 ->where('professorProjects.0.groups.0.has_subject', true))
             ->assertDontSee('sujet-a.pdf', false)
-            ->assertDontSee('subjects/groups', false);
+            ->assertDontSee('subjects/projects', false);
 
         $this->actingAs($alice)
             ->post(route('student.groups.join-assigned'), ['group_id' => $groupA->id])
             ->assertRedirect()
-            ->assertSessionHas('success', 'Vous avez rejoint « Groupe A ».');
+            ->assertSessionHas('success', 'Vous avez rejoint « sujet-a ».');
 
         $this->actingAs($alice)
             ->post(route('student.groups.join'), ['invite_code' => $groupB->invite_code])
@@ -273,7 +286,7 @@ class ProjectSubjectTest extends TestCase
 
         $this->actingAs($bob)
             ->post(route('student.groups.join'), ['invite_code' => $groupB->invite_code])
-            ->assertSessionHas('success', 'Vous avez rejoint « Groupe B ».');
+            ->assertSessionHas('success', 'Vous avez rejoint « sujet-b ».');
 
         $this->assertSame(
             'alpha-subject',
@@ -294,7 +307,7 @@ class ProjectSubjectTest extends TestCase
             ->assertOk()
             ->assertSee('sujet-a.pdf', false)
             ->assertDontSee('sujet-b.pdf', false)
-            ->assertDontSee('subjects/groups', false);
+            ->assertDontSee('subjects/projects', false);
 
         $this->actingAs($professor)
             ->get(route('professor.projects.groups.subject.download', [$project, $groupB]))
@@ -306,6 +319,7 @@ class ProjectSubjectTest extends TestCase
                 'title' => 'Sujets distincts',
                 'deliverable_type' => DeliverableType::Youtube->value,
                 'subject_mode' => SubjectMode::Shared->value,
+                'groups_per_subject' => 4,
                 'starts_at' => '2026-09-01',
                 'ends_at' => '2026-12-01',
             ])
@@ -313,7 +327,170 @@ class ProjectSubjectTest extends TestCase
 
         $project->refresh();
         $this->assertSame(SubjectMode::PerGroup, $project->subject_mode);
+        $this->assertSame(1, $project->groups_per_subject);
         $this->assertSame(DeliverableType::Youtube, $project->deliverable_type);
+    }
+
+    public function test_four_subject_files_shared_by_two_groups_create_eight_groups(): void
+    {
+        Storage::fake('local');
+        Storage::fake('public');
+
+        $professor = User::factory()->professor()->create();
+        $course = $this->course($professor);
+        $students = User::factory()->count(3)->create();
+        $course->students()->attach($students->pluck('id'));
+
+        $this->actingAs($professor)
+            ->post(route('professor.courses.projects.store', $course), [
+                'title' => 'Projet multi sujets',
+                'description' => 'Quatre briefs, deux groupes chacun.',
+                'deliverable_type' => DeliverableType::File->value,
+                'subject_mode' => SubjectMode::PerGroup->value,
+                'groups_per_subject' => 2,
+                'subjects' => [
+                    UploadedFile::fake()->createWithContent('talvence.pdf', 'sujet-talvence'),
+                    UploadedFile::fake()->createWithContent('mutuelle.pdf', 'sujet-mutuelle'),
+                    UploadedFile::fake()->createWithContent('distribution.pdf', 'sujet-distribution'),
+                    UploadedFile::fake()->createWithContent('logistique.pdf', 'sujet-logistique'),
+                ],
+                'starts_at' => '2026-09-01',
+                'ends_at' => '2026-12-01',
+            ])
+            ->assertRedirect(route('dashboard', absolute: false))
+            ->assertSessionHas(
+                'success',
+                'Projet créé. 8 groupes ont été créés. Chaque sujet est partagé par 2 groupes.',
+            );
+
+        $project = Project::query()->where('title', 'Projet multi sujets')->firstOrFail();
+        $this->assertSame(2, $project->groups_per_subject);
+        $this->assertSame(8, $project->groups()->count());
+        $this->assertNull($project->subject_file_path);
+
+        $byPath = $project->groups()->orderBy('id')->get()->groupBy('subject_file_path');
+        $this->assertCount(4, $byPath);
+
+        $contents = [];
+        foreach ($byPath as $path => $groups) {
+            $this->assertCount(2, $groups);
+            $this->assertSame($groups[0]->subject_original_name, $groups[1]->subject_original_name);
+            Storage::disk('local')->assertExists($path);
+            Storage::disk('public')->assertMissing($path);
+            $contents[] = Storage::disk('local')->get($path);
+        }
+
+        $this->assertEqualsCanonicalizing(
+            ['sujet-talvence', 'sujet-mutuelle', 'sujet-distribution', 'sujet-logistique'],
+            $contents,
+        );
+
+        $talvence = $project->groups()->where('subject_original_name', 'talvence.pdf')->orderBy('id')->get();
+        $this->assertSame(['talvence 1', 'talvence 2'], $talvence->pluck('name')->all());
+        $this->assertSame($talvence[0]->subject_file_path, $talvence[1]->subject_file_path);
+        $talvenceShare = substr(hash('sha256', $talvence[0]->subject_file_path), 0, 12);
+        $mutuelleShare = substr(hash('sha256', $project->groups()->where('name', 'mutuelle 1')->value('subject_file_path')), 0, 12);
+        $this->assertNotSame($talvenceShare, $mutuelleShare);
+
+        $this->actingAs($professor)
+            ->get(route('dashboard'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('courses.0.projects.0.groups_per_subject', 2)
+                ->where('courses.0.projects.0.groups_count', 8)
+                ->has('courses.0.projects.0.groups', 8)
+                ->where('courses.0.projects.0.groups.0.name', 'talvence 1')
+                ->where('courses.0.projects.0.groups.0.subject.name', 'talvence.pdf')
+                ->where('courses.0.projects.0.groups.0.subject_share', $talvenceShare)
+                ->where('courses.0.projects.0.groups.1.subject_share', $talvenceShare)
+                ->where('courses.0.projects.0.groups.2.subject_share', $mutuelleShare))
+            ->assertDontSee('subjects/projects', false);
+
+        $alice = $students[0];
+        $bob = $students[1];
+        $chloe = $students[2];
+        $other = $project->groups()->where('subject_original_name', 'mutuelle.pdf')->firstOrFail();
+
+        $this->actingAs($alice)
+            ->post(route('student.groups.join-assigned'), ['group_id' => $talvence[0]->id])
+            ->assertSessionHas('success', 'Vous avez rejoint « talvence 1 ».');
+        $this->actingAs($bob)
+            ->post(route('student.groups.join-assigned'), ['group_id' => $talvence[1]->id])
+            ->assertSessionHas('success', 'Vous avez rejoint « talvence 2 ».');
+        $this->actingAs($chloe)
+            ->post(route('student.groups.join-assigned'), ['group_id' => $other->id])
+            ->assertRedirect();
+
+        $this->assertSame(
+            'sujet-talvence',
+            $this->actingAs($alice)->get(route('student.groups.subject', $talvence[0]))->streamedContent(),
+        );
+        $this->assertSame(
+            'sujet-talvence',
+            $this->actingAs($bob)->get(route('student.groups.subject', $talvence[1]))->streamedContent(),
+        );
+        $this->actingAs($alice)
+            ->get(route('student.groups.subject', $other))
+            ->assertForbidden();
+        $this->actingAs($chloe)
+            ->get(route('dashboard'))
+            ->assertOk()
+            ->assertSee('mutuelle.pdf', false)
+            ->assertDontSee('talvence.pdf', false);
+
+        $this->actingAs($professor)
+            ->post(route('professor.projects.subjects.store', $project), [
+                'groups_per_subject' => 5,
+                'subjects' => [
+                    UploadedFile::fake()->createWithContent('talvence.pdf', 'sujet-talvence-bis'),
+                ],
+            ])
+            ->assertSessionHas('success', '2 groupes ont été créés. Chaque sujet est partagé par 2 groupes.');
+
+        $project->refresh();
+        $this->assertSame(2, $project->groups_per_subject);
+        $this->assertSame(10, $project->groups()->count());
+        $extra = $project->groups()->where('name', 'talvence (2) 1')->firstOrFail();
+        $extraTwin = $project->groups()->where('name', 'talvence (2) 2')->firstOrFail();
+        $this->assertSame($extra->subject_file_path, $extraTwin->subject_file_path);
+        $this->assertNotSame($extra->subject_file_path, $talvence[0]->subject_file_path);
+        $this->assertSame('sujet-talvence-bis', Storage::disk('local')->get($extra->subject_file_path));
+
+        $firstPath = $talvence[0]->subject_file_path;
+        $this->actingAs($professor)
+            ->post(route('professor.projects.groups.subject.store', [$project, $talvence[0]]), [
+                'subject' => UploadedFile::fake()->createWithContent('talvence-v2.pdf', 'sujet-talvence-v2'),
+            ])
+            ->assertSessionHas('success', 'Sujet remplacé pour 2 groupes.');
+
+        $talvence[0]->refresh();
+        $talvence[1]->refresh();
+        $this->assertSame($talvence[0]->subject_file_path, $talvence[1]->subject_file_path);
+        $this->assertNotSame($firstPath, $talvence[0]->subject_file_path);
+        Storage::disk('local')->assertMissing($firstPath);
+        $this->assertSame('sujet-talvence-v2', Storage::disk('local')->get($talvence[0]->subject_file_path));
+        $this->assertSame('talvence-v2.pdf', $talvence[1]->subject_original_name);
+
+        $this->actingAs($professor)
+            ->delete(route('professor.projects.groups.destroy', [$project, $talvence[0]]), [
+                'confirm' => true,
+            ])
+            ->assertSessionHas('success', 'Groupe effacé.');
+
+        $this->assertDatabaseMissing('groups', ['id' => $talvence[0]->id]);
+        $talvence[1]->refresh();
+        Storage::disk('local')->assertExists($talvence[1]->subject_file_path);
+        $this->assertSame('sujet-talvence-v2', Storage::disk('local')->get($talvence[1]->subject_file_path));
+
+        $this->actingAs($professor)
+            ->delete(route('professor.projects.groups.subject.destroy', [$project, $talvence[1]]), [
+                'confirm' => true,
+            ])
+            ->assertSessionHas('success', 'Sujet effacé.');
+
+        $this->assertDatabaseHas('groups', ['id' => $talvence[1]->id]);
+        $this->assertNull($talvence[1]->fresh()->subject_file_path);
+        Storage::disk('local')->assertMissing($talvence[1]->subject_file_path);
     }
 
     public function test_student_group_flow_stays_available_on_a_single_subject_project(): void
@@ -476,6 +653,44 @@ class ProjectSubjectTest extends TestCase
         $this->assertGreaterThan(2 * 1024 * 1024, Storage::disk('local')->size($project->subject_file_path));
     }
 
+    public function test_multi_subject_project_accepts_a_pdf_larger_than_php_default_two_megabytes(): void
+    {
+        Storage::fake('local');
+
+        $professor = User::factory()->professor()->create();
+        $course = $this->course($professor);
+        $path = $this->subjectPdfLargerThanTwoMegabytes();
+
+        try {
+            $this->actingAs($professor)
+                ->post(route('professor.courses.projects.store', $course), [
+                    'title' => 'TD logistique partagé',
+                    'deliverable_type' => DeliverableType::File->value,
+                    'subject_mode' => SubjectMode::PerGroup->value,
+                    'groups_per_subject' => 2,
+                    'subjects' => [
+                        new UploadedFile($path, 'brief-td1-logistique.pdf', 'application/pdf', UPLOAD_ERR_OK, true),
+                    ],
+                    'starts_at' => '2026-09-01',
+                    'ends_at' => '2026-10-15',
+                ])
+                ->assertRedirect(route('dashboard', absolute: false))
+                ->assertSessionHas(
+                    'success',
+                    'Projet créé. 2 groupes ont été créés. Chaque sujet est partagé par 2 groupes.',
+                );
+        } finally {
+            @unlink($path);
+        }
+
+        $project = Project::query()->where('title', 'TD logistique partagé')->firstOrFail();
+        $groups = $project->groups()->orderBy('id')->get();
+        $this->assertCount(2, $groups);
+        $this->assertSame($groups[0]->subject_file_path, $groups[1]->subject_file_path);
+        $this->assertSame('brief-td1-logistique.pdf', $groups[0]->subject_original_name);
+        $this->assertGreaterThan(2 * 1024 * 1024, Storage::disk('local')->size($groups[0]->subject_file_path));
+    }
+
     public function test_subject_rejected_by_php_explains_the_upload_limit(): void
     {
         Storage::fake('local');
@@ -516,6 +731,11 @@ class ProjectSubjectTest extends TestCase
                 "Le serveur a refusé le fichier de sujet avant l'enregistrement. Sa limite d'envoi est trop basse pour ce fichier.",
                 'Le fichier de sujet dépasse la taille autorisée (:limit Mo).',
                 'Taille maximale : :limit Mo.',
+                'Groupes par sujet',
+                'Combien de groupes sont créés avec chaque sujet. 4 fichiers et 2 groupes par sujet créent 8 groupes : chaque fichier est utilisé par 2 groupes.',
+                ':count groupes ont été créés. Chaque sujet est partagé par :per groupes.',
+                "Ce fichier est partagé par :count groupes. Ce n'est pas le livrable.",
+                '1 groupe par sujet',
             ] as $key) {
                 $this->assertArrayHasKey($key, $translations);
                 $this->assertNotSame('', $translations[$key]);
