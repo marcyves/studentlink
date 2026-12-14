@@ -79,6 +79,8 @@ Route::middleware(['auth', 'verified', 'professor'])->prefix('professor')->name(
         ->name('projects.subject.destroy');
     Route::get('/projects/{project}/subject', [ProfessorProjectSubjectController::class, 'downloadProjectSubject'])
         ->name('projects.subject.download');
+    Route::post('/projects/{project}/subjects', [ProfessorProjectSubjectController::class, 'storeSharedSubjects'])
+        ->name('projects.subjects.store');
     Route::post('/projects/{project}/groups', [ProfessorProjectSubjectController::class, 'storeGroup'])
         ->name('projects.groups.store');
     Route::delete('/projects/{project}/groups/{group}', [ProfessorProjectSubjectController::class, 'destroyGroup'])
