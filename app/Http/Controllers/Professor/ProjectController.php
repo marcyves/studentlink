@@ -3,37 +3,72 @@
 namespace App\Http\Controllers\Professor;
 
 use App\Enums\DeliverableType;
+use App\Enums\SubjectMode;
 use App\Http\Controllers\Controller;
 use App\Models\Course;
 use App\Models\Project;
 use App\Models\Submission;
 use App\Models\SubmissionArchive;
+use App\Services\SubjectFileStorage;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class ProjectController extends Controller
 {
-    public function store(Request $request, Course $course): RedirectResponse
+    public function store(Request $request, Course $course, SubjectFileStorage $files): RedirectResponse
     {
         if ($course->professor_id !== $request->user()->id) {
             abort(403);
         }
 
         $validated = $request->validate(
-            $this->projectRules(),
-            $this->projectMessages(),
+            [
+                ...$this->projectRules(),
+                'subject_mode' => ['nullable', Rule::enum(SubjectMode::class)],
+                ...$files->rules(required: false),
+            ],
+            [
+                ...$this->projectMessages(),
+                ...$files->messages(),
+            ],
         );
 
-        $course->projects()->create([
-            'title' => $validated['title'],
-            'description' => $validated['description'] ?? null,
-            'deliverable_type' => $validated['deliverable_type'],
-            'starts_at' => $validated['starts_at'],
-            'ends_at' => $validated['ends_at'],
-        ]);
+        $mode = SubjectMode::tryFrom((string) ($validated['subject_mode'] ?? '')) ?? SubjectMode::Shared;
+
+        if ($mode === SubjectMode::PerGroup && $request->hasFile('subject')) {
+            throw ValidationException::withMessages([
+                'subject' => __('Déposez le sujet sur chaque groupe, pas sur le projet.'),
+            ]);
+        }
+
+        DB::transaction(function () use ($course, $files, $mode, $request, $validated) {
+            $project = $course->projects()->create([
+                'title' => $validated['title'],
+                'description' => $validated['description'] ?? null,
+                'deliverable_type' => $validated['deliverable_type'],
+                'subject_mode' => $mode,
+                'starts_at' => $validated['starts_at'],
+                'ends_at' => $validated['ends_at'],
+            ]);
+
+            if ($mode === SubjectMode::Shared && $request->hasFile('subject')) {
+                $files->swap(
+                    $request->file('subject'),
+                    'subjects/projects/'.$project->id,
+                    null,
+                    function (array $stored) use ($project) {
+                        $project->update([
+                            'subject_file_path' => $stored['path'],
+                            'subject_original_name' => $stored['original_name'],
+                        ]);
+                    },
+                );
+            }
+        });
 
         return redirect()
             ->route('dashboard')
@@ -60,7 +95,7 @@ class ProjectController extends Controller
         return back()->with('success', __('Projet mis à jour.'));
     }
 
-    public function destroy(Request $request, Project $project): RedirectResponse
+    public function destroy(Request $request, Project $project, SubjectFileStorage $files): RedirectResponse
     {
         $this->ensureOwner($request, $project);
 
@@ -74,8 +109,12 @@ class ProjectController extends Controller
             ]);
         }
 
-        DB::transaction(function () use ($project) {
+        DB::transaction(function () use ($files, $project) {
             $this->deleteDeliverableFiles($project);
+            $files->delete($project->subject_file_path);
+            $project->groups()->pluck('subject_file_path')->each(
+                fn (?string $path) => $files->delete($path),
+            );
             $project->delete();
         });
 

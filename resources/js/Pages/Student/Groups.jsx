@@ -87,6 +87,75 @@ function CreateGroupForm({ projects }) {
     );
 }
 
+function ProfessorProjects({ projects }) {
+    const t = useT();
+
+    if (!projects.length) {
+        return null;
+    }
+
+    return (
+        <div className="space-y-4">
+            <p className="flex items-center gap-2 text-sm font-medium text-on-surface">
+                <Icon name="groups" className="text-primary-container" />
+                {t('Groupes du professeur')}
+            </p>
+            {projects.map((project) => (
+                <JoinProfessorProject key={project.id} project={project} />
+            ))}
+        </div>
+    );
+}
+
+function JoinProfessorProject({ project }) {
+    const t = useT();
+    const { data, setData, post, processing, errors } = useForm({
+        group_id: project.groups[0] ? String(project.groups[0].id) : '',
+    });
+
+    return (
+        <div className="space-y-2">
+            <p className="text-sm text-on-surface">
+                {project.course ? `${project.course} — ${project.title}` : project.title}
+            </p>
+            <p className="text-xs text-on-surface/60">
+                {t('Les groupes sont créés par le professeur. Rejoignez le vôtre.')}
+            </p>
+            {project.groups.length === 0 ? (
+                <p className="text-sm text-on-surface/60">
+                    {t("Aucun groupe n'a encore été créé.")}
+                </p>
+            ) : (
+                <form
+                    onSubmit={(e) => {
+                        e.preventDefault();
+                        post(route('student.groups.join-assigned'), { preserveScroll: true });
+                    }}
+                    className="space-y-2"
+                >
+                    <select
+                        value={data.group_id}
+                        onChange={(e) => setData('group_id', e.target.value)}
+                        className="w-full rounded-studentlink border-gray-300 shadow-sm focus:border-primary-container focus:ring-primary-container"
+                    >
+                        {project.groups.map((group) => (
+                            <option key={group.id} value={group.id}>
+                                {group.name}
+                                {' — '}
+                                {group.has_subject
+                                    ? t('Sujet déjà déposé')
+                                    : t('Sujet pas encore déposé')}
+                            </option>
+                        ))}
+                    </select>
+                    <InputError message={errors.group_id} />
+                    <PrimaryButton disabled={processing}>{t('Rejoindre ce groupe')}</PrimaryButton>
+                </form>
+            )}
+        </div>
+    );
+}
+
 function JoinGroupForm() {
     const t = useT();
     const { data, setData, post, processing, reset, errors } = useForm({
@@ -119,7 +188,12 @@ function JoinGroupForm() {
     );
 }
 
-export default function Groups({ openProjects, showJoinCourse, showCreateOrJoinGroup }) {
+export default function Groups({
+    openProjects,
+    professorProjects = [],
+    showJoinCourse,
+    showCreateOrJoinGroup,
+}) {
     const t = useT();
 
     return (
@@ -145,6 +219,7 @@ export default function Groups({ openProjects, showJoinCourse, showCreateOrJoinG
                         {t('Créer ou rejoindre un groupe')}
                     </h2>
                     <CreateGroupForm projects={openProjects} />
+                    <ProfessorProjects projects={professorProjects} />
                     <JoinGroupForm />
                 </section>
             )}

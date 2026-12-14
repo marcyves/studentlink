@@ -175,10 +175,12 @@ function DeliverableTypeSelect({ id, value, onChange, types }) {
 
 function CreateProjectForm({ course, deliverableTypes, initiallyOpen = false }) {
     const t = useT();
-    const { data, setData, post, processing, errors, reset } = useForm({
+    const { data, setData, post, processing, errors, reset, transform } = useForm({
         title: '',
         description: '',
         deliverable_type: 'none',
+        subject_mode: 'shared',
+        subject: null,
         starts_at: '',
         ends_at: '',
     });
@@ -188,14 +190,21 @@ function CreateProjectForm({ course, deliverableTypes, initiallyOpen = false }) 
             Boolean(
                 errors.starts_at ||
                     errors.ends_at ||
-                    errors.deliverable_type,
+                    errors.deliverable_type ||
+                    errors.subject ||
+                    errors.subject_mode,
             ),
     );
 
     const submit = (e) => {
         e.preventDefault();
+        transform((payload) => ({
+            ...payload,
+            subject: payload.subject_mode === 'shared' ? payload.subject : null,
+        }));
         post(route('professor.courses.projects.store', course.id), {
             preserveScroll: true,
+            forceFormData: true,
             onSuccess: () => {
                 reset();
                 setOpen(false);
@@ -267,6 +276,85 @@ function CreateProjectForm({ course, deliverableTypes, initiallyOpen = false }) 
                         />
                         <InputError message={errors.deliverable_type} className="mt-2" />
                     </div>
+
+                    <fieldset>
+                        <legend className="text-sm font-medium text-on-surface">
+                            {t('Sujet du projet')}
+                        </legend>
+                        <div className="mt-2 space-y-2">
+                            {[
+                                {
+                                    value: 'shared',
+                                    label: t('Sujet unique'),
+                                    hint: t(
+                                        'Un fichier pour tous les groupes. Les étudiants créent leurs groupes.',
+                                    ),
+                                },
+                                {
+                                    value: 'per_group',
+                                    label: t('Sujets par groupe'),
+                                    hint: t(
+                                        'Vous créez les groupes, puis un fichier de sujet pour chacun.',
+                                    ),
+                                },
+                            ].map((mode) => (
+                                <label
+                                    key={mode.value}
+                                    className="flex cursor-pointer gap-2 rounded-studentlink border border-primary-container/20 p-3"
+                                >
+                                    <input
+                                        type="radio"
+                                        name={`subject-mode-${course.id}`}
+                                        value={mode.value}
+                                        checked={data.subject_mode === mode.value}
+                                        onChange={() =>
+                                            setData({
+                                                ...data,
+                                                subject_mode: mode.value,
+                                                subject:
+                                                    mode.value === 'shared' ? data.subject : null,
+                                            })
+                                        }
+                                        className="mt-1 border-gray-300 text-primary-container focus:ring-primary-container"
+                                    />
+                                    <span>
+                                        <span className="block text-sm font-medium text-on-surface">
+                                            {mode.label}
+                                        </span>
+                                        <span className="mt-1 block text-xs text-on-surface/60">
+                                            {mode.hint}
+                                        </span>
+                                    </span>
+                                </label>
+                            ))}
+                        </div>
+                        <InputError message={errors.subject_mode} className="mt-2" />
+                    </fieldset>
+
+                    {data.subject_mode === 'shared' ? (
+                        <div>
+                            <InputLabel
+                                htmlFor={`project-subject-${course.id}`}
+                                value={t('Fichier du sujet')}
+                            />
+                            <input
+                                id={`project-subject-${course.id}`}
+                                type="file"
+                                onChange={(e) => setData('subject', e.target.files?.[0] ?? null)}
+                                className="mt-1 block w-full text-sm text-on-surface/80"
+                            />
+                            <p className="mt-1 text-xs text-on-surface/60">
+                                {t('Vous pouvez le déposer maintenant ou plus tard. 10 Mo maximum.')}
+                            </p>
+                            <InputError message={errors.subject} className="mt-2" />
+                        </div>
+                    ) : (
+                        <p className="text-xs text-on-surface/60">
+                            {t(
+                                'Après la création, ajoutez chaque groupe, puis déposez son sujet.',
+                            )}
+                        </p>
+                    )}
 
                     <div>
                         <InputLabel htmlFor={`project-start-${course.id}`} value={t('Début')} />
@@ -666,6 +754,333 @@ function DeleteProjectControl({ project }) {
     );
 }
 
+function fileFieldClass() {
+    return 'mt-1 block w-full text-sm text-on-surface/80';
+}
+
+function ProjectSubjectPanel({ project }) {
+    const t = useT();
+    const { data, setData, post, processing, errors, reset } = useForm({ subject: null });
+    const remove = useForm({ confirm: true });
+    const [confirmDelete, setConfirmDelete] = useState(false);
+    const [inputKey, setInputKey] = useState(0);
+    const available = Boolean(project.subject?.available);
+
+    const upload = (e) => {
+        e.preventDefault();
+        post(route('professor.projects.subject.store', project.id), {
+            preserveScroll: true,
+            forceFormData: true,
+            onSuccess: () => {
+                reset();
+                setInputKey((key) => key + 1);
+            },
+        });
+    };
+
+    return (
+        <div className="border-b border-primary-container/10 px-4 py-3">
+            <p className="flex items-center gap-1 text-sm font-medium text-on-surface">
+                <Icon name="description" className="text-base text-primary-container" />
+                {t('Sujet unique')}
+            </p>
+            <p className="mt-1 text-xs text-on-surface/60">
+                {t("Tous les groupes de ce projet voient ce fichier. Ce n'est pas le livrable.")}
+            </p>
+            {available && (
+                <a
+                    href={project.subject.url}
+                    className="mt-2 inline-flex items-center gap-1 text-sm font-medium text-primary-container hover:underline"
+                >
+                    <Icon name="download" className="text-base" />
+                    {project.subject.name || t('Télécharger le sujet')}
+                </a>
+            )}
+            <form onSubmit={upload} className="mt-3 flex flex-wrap items-end gap-3">
+                <div className="min-w-[12rem] flex-1">
+                    <InputLabel
+                        htmlFor={`subject-file-${project.id}`}
+                        value={available ? t('Remplacer le sujet') : t('Fichier du sujet')}
+                    />
+                    <input
+                        key={inputKey}
+                        id={`subject-file-${project.id}`}
+                        type="file"
+                        onChange={(e) => setData('subject', e.target.files?.[0] ?? null)}
+                        className={fileFieldClass()}
+                        required
+                    />
+                    <InputError message={data.subject ? errors.subject : ''} className="mt-2" />
+                </div>
+                <PrimaryButton disabled={processing}>
+                    {available ? t('Remplacer') : t('Déposer le sujet')}
+                </PrimaryButton>
+                {available && (
+                    <IconAction
+                        label={t('Effacer le sujet')}
+                        icon="delete"
+                        tone="danger"
+                        onClick={() => setConfirmDelete(true)}
+                    />
+                )}
+            </form>
+            <Modal show={confirmDelete} maxWidth="md" onClose={() => setConfirmDelete(false)}>
+                <div className="p-6">
+                    <h2 className="text-lg font-medium text-on-surface">{t('Êtes-vous sûr ?')}</h2>
+                    <p className="mt-2 text-sm text-on-surface/70">
+                        {t('Le fichier du sujet sera effacé. Les groupes et les livrables restent.')}
+                    </p>
+                    <InputError message={errors.confirm} className="mt-2" />
+                    <div className="mt-6 flex justify-end gap-3">
+                        <button
+                            type="button"
+                            onClick={() => setConfirmDelete(false)}
+                            className="text-sm text-on-surface/60"
+                        >
+                            {t('Annuler')}
+                        </button>
+                        <button
+                            type="button"
+                            disabled={remove.processing}
+                            onClick={() =>
+                                remove.delete(route('professor.projects.subject.destroy', project.id), {
+                                    preserveScroll: true,
+                                    onSuccess: () => setConfirmDelete(false),
+                                })
+                            }
+                            className="rounded-studentlink bg-red-700 px-3 py-2 text-sm font-medium text-white"
+                        >
+                            {t('Effacer le sujet')}
+                        </button>
+                    </div>
+                </div>
+            </Modal>
+        </div>
+    );
+}
+
+function CreateProfessorGroupForm({ project }) {
+    const t = useT();
+    const { data, setData, post, processing, errors, reset } = useForm({ name: '' });
+    const [open, setOpen] = useState(() => Boolean(errors.name));
+
+    const submit = (e) => {
+        e.preventDefault();
+        post(route('professor.projects.groups.store', project.id), {
+            preserveScroll: true,
+            onSuccess: () => {
+                reset();
+                setOpen(false);
+            },
+        });
+    };
+
+    if (!open) {
+        return (
+            <button
+                type="button"
+                onClick={() => setOpen(true)}
+                className="inline-flex items-center gap-2 rounded-studentlink border border-primary-container/30 bg-card px-3 py-2 text-sm font-medium text-primary-container"
+            >
+                <Icon name="group_add" className="text-base" />
+                {t('Nouveau groupe')}
+            </button>
+        );
+    }
+
+    return (
+        <form onSubmit={submit} className="space-y-3">
+            <h4 className="text-sm font-semibold text-on-surface">{t('Nouveau groupe')}</h4>
+            <p className="text-xs text-on-surface/60">
+                {t('Vous créez les groupes, puis un fichier de sujet pour chacun.')}
+            </p>
+            <div>
+                <InputLabel htmlFor={`group-name-${project.id}`} value={t('Nom du groupe')} />
+                <TextInput
+                    id={`group-name-${project.id}`}
+                    value={data.name}
+                    onChange={(e) => setData('name', e.target.value)}
+                    className="mt-1 block w-full"
+                    required
+                />
+                <InputError message={errors.name} className="mt-2" />
+            </div>
+            <div className="flex items-center gap-3">
+                <PrimaryButton disabled={processing}>{t('Créer le groupe')}</PrimaryButton>
+                <button
+                    type="button"
+                    onClick={() => setOpen(false)}
+                    className="text-sm text-on-surface/60"
+                >
+                    {t('Annuler')}
+                </button>
+            </div>
+        </form>
+    );
+}
+
+function GroupSubjectForm({ project, group }) {
+    const t = useT();
+    const { data, setData, post, processing, errors, reset } = useForm({ subject: null });
+    const remove = useForm({ confirm: true });
+    const [confirmDelete, setConfirmDelete] = useState(false);
+    const [inputKey, setInputKey] = useState(0);
+    const available = Boolean(group.subject?.available);
+
+    const upload = (e) => {
+        e.preventDefault();
+        post(route('professor.projects.groups.subject.store', [project.id, group.id]), {
+            preserveScroll: true,
+            forceFormData: true,
+            onSuccess: () => {
+                reset();
+                setInputKey((key) => key + 1);
+            },
+        });
+    };
+
+    return (
+        <div className="mt-3 rounded-studentlink border border-primary-container/15 bg-surface-container/40 p-3">
+            <p className="flex items-center gap-1 text-xs font-semibold uppercase tracking-wide text-on-surface/50">
+                <Icon name="description" className="text-base" />
+                {t('Sujet du groupe')}
+            </p>
+            <p className="mt-1 text-xs text-on-surface/60">
+                {t("Seul ce groupe voit ce fichier. Ce n'est pas le livrable.")}
+            </p>
+            {available && (
+                <a
+                    href={group.subject.url}
+                    className="mt-2 inline-flex items-center gap-1 text-sm font-medium text-primary-container hover:underline"
+                >
+                    <Icon name="download" className="text-base" />
+                    {group.subject.name || t('Télécharger le sujet')}
+                </a>
+            )}
+            <form onSubmit={upload} className="mt-3 space-y-2">
+                <InputLabel
+                    htmlFor={`group-subject-${group.id}`}
+                    value={available ? t('Remplacer le sujet') : t('Fichier du sujet')}
+                />
+                <input
+                    key={inputKey}
+                    id={`group-subject-${group.id}`}
+                    type="file"
+                    onChange={(e) => setData('subject', e.target.files?.[0] ?? null)}
+                    className={fileFieldClass()}
+                    required
+                />
+                <InputError message={data.subject ? errors.subject : ''} className="mt-2" />
+                <div className="flex flex-wrap items-center gap-3">
+                    <PrimaryButton disabled={processing}>
+                        {available ? t('Remplacer') : t('Déposer le sujet')}
+                    </PrimaryButton>
+                    {available && (
+                        <button
+                            type="button"
+                            onClick={() => setConfirmDelete(true)}
+                            className="inline-flex items-center gap-1 text-sm font-medium text-red-700"
+                        >
+                            <Icon name="delete" className="text-base" />
+                            {t('Effacer le sujet')}
+                        </button>
+                    )}
+                </div>
+            </form>
+            <Modal show={confirmDelete} maxWidth="md" onClose={() => setConfirmDelete(false)}>
+                <div className="p-6">
+                    <h2 className="text-lg font-medium text-on-surface">{t('Êtes-vous sûr ?')}</h2>
+                    <p className="mt-2 text-sm text-on-surface/70">
+                        {t(
+                            'Le fichier du sujet de ce groupe sera effacé. Le groupe et son livrable restent.',
+                        )}
+                    </p>
+                    <InputError message={remove.errors.confirm} className="mt-2" />
+                    <div className="mt-6 flex justify-end gap-3">
+                        <button
+                            type="button"
+                            onClick={() => setConfirmDelete(false)}
+                            className="text-sm text-on-surface/60"
+                        >
+                            {t('Annuler')}
+                        </button>
+                        <button
+                            type="button"
+                            disabled={remove.processing}
+                            onClick={() =>
+                                remove.delete(
+                                    route('professor.projects.groups.subject.destroy', [
+                                        project.id,
+                                        group.id,
+                                    ]),
+                                    {
+                                        preserveScroll: true,
+                                        onSuccess: () => setConfirmDelete(false),
+                                    },
+                                )
+                            }
+                            className="rounded-studentlink bg-red-700 px-3 py-2 text-sm font-medium text-white"
+                        >
+                            {t('Effacer le sujet')}
+                        </button>
+                    </div>
+                </div>
+            </Modal>
+        </div>
+    );
+}
+
+function DeleteProfessorGroupControl({ project, group }) {
+    const t = useT();
+    const { delete: destroy, processing, errors } = useForm({ confirm: true });
+    const [open, setOpen] = useState(false);
+
+    return (
+        <>
+            <IconAction
+                label={t('Effacer le groupe')}
+                icon="delete"
+                tone="danger"
+                onClick={() => setOpen(true)}
+                disabled={processing}
+            />
+            <Modal show={open} maxWidth="md" onClose={() => setOpen(false)}>
+                <div className="p-6">
+                    <h2 className="text-lg font-medium text-on-surface">{t('Êtes-vous sûr ?')}</h2>
+                    <p className="mt-2 text-sm text-on-surface/70">
+                        {t(
+                            'Ce groupe et son sujet seront effacés. Les étudiants restent inscrits au cours.',
+                        )}
+                    </p>
+                    <InputError message={errors.confirm} className="mt-2" />
+                    <div className="mt-6 flex justify-end gap-3">
+                        <button
+                            type="button"
+                            onClick={() => setOpen(false)}
+                            className="text-sm text-on-surface/60"
+                        >
+                            {t('Annuler')}
+                        </button>
+                        <button
+                            type="button"
+                            disabled={processing}
+                            onClick={() =>
+                                destroy(route('professor.projects.groups.destroy', [project.id, group.id]), {
+                                    preserveScroll: true,
+                                    onSuccess: () => setOpen(false),
+                                })
+                            }
+                            className="rounded-studentlink bg-red-700 px-3 py-2 text-sm font-medium text-white"
+                        >
+                            {t('Effacer le groupe')}
+                        </button>
+                    </div>
+                </div>
+            </Modal>
+        </>
+    );
+}
+
 function signalSentence(signal, t) {
     const type = signal.type === 'intra' ? t('Intra-groupe') : t('Inter-groupe');
     const values = {
@@ -783,7 +1198,7 @@ export default function Dashboard({ courses, deliverableTypes }) {
                                         </p>
                                     )}
                                     <p className="text-xs text-on-surface/60">
-                                        {projectPeriod(project, t)} · {t('Livrable : :label', { label: project.deliverable_label })} ·{' '}
+                                        {projectPeriod(project, t)} · {t('Livrable : :label', { label: project.deliverable_label })} · {t('Sujet : :label', { label: project.subject_label })} ·{' '}
                                         {project.groups_count > 1
                                             ? t(':count groupes', { count: project.groups_count })
                                             : t(':count groupe', { count: project.groups_count })}
@@ -819,6 +1234,10 @@ export default function Dashboard({ courses, deliverableTypes }) {
                                 </a>
                             </div>
 
+                            {project.subject_mode !== 'per_group' && (
+                                <ProjectSubjectPanel project={project} />
+                            )}
+
                             {project.score_signals.length > 0 && (
                                 <div className="border-b border-amber-200 bg-amber-100 px-4 py-3 text-sm text-amber-800">
                                     <p className="flex items-center gap-1 font-medium">
@@ -838,37 +1257,67 @@ export default function Dashboard({ courses, deliverableTypes }) {
                                 </div>
                             )}
 
+                            {project.subject_mode === 'per_group' && (
+                                <div className="border-b border-primary-container/10 px-4 py-3">
+                                    <CreateProfessorGroupForm project={project} />
+                                </div>
+                            )}
+
                             <div className="divide-y divide-primary-container/10">
                                 {project.groups.length === 0 ? (
                                     <p className="px-4 py-6 text-sm text-on-surface/50">
-                                        {t('Aucun groupe constitué.')}
+                                        {project.subject_mode === 'per_group'
+                                            ? t(
+                                                  'Aucun groupe. Créez-les avant de déposer leur sujet.',
+                                              )
+                                            : t('Aucun groupe constitué.')}
                                     </p>
                                 ) : (
                                     project.groups.map((group) => (
-                                        <div
-                                            key={group.id}
-                                            className="flex items-center justify-between px-4 py-3 text-sm"
-                                        >
-                                            <div>
-                                                <p className="font-medium text-on-surface">
-                                                    {group.name}
-                                                </p>
-                                                <p className="text-on-surface/60">
-                                                    {group.members_count > 1
-                                                        ? t(':count membres', { count: group.members_count })
-                                                        : t(':count membre', { count: group.members_count })}
-                                                </p>
+                                        <div key={group.id} className="px-4 py-3 text-sm">
+                                            <div className="flex items-center justify-between gap-3">
+                                                <div>
+                                                    <p className="font-medium text-on-surface">
+                                                        {group.name}
+                                                    </p>
+                                                    <p className="text-on-surface/60">
+                                                        {group.members_count > 1
+                                                            ? t(':count membres', {
+                                                                  count: group.members_count,
+                                                            })
+                                                            : t(':count membre', {
+                                                                  count: group.members_count,
+                                                            })}
+                                                    </p>
+                                                    {project.subject_mode === 'per_group' && (
+                                                        <p className="text-on-surface/60">
+                                                            {t('Code : :code', {
+                                                                code: group.invite_code,
+                                                            })}
+                                                        </p>
+                                                    )}
+                                                </div>
+                                                <div className="flex items-center gap-2">
+                                                    <span
+                                                        className={`rounded-full px-2 py-1 text-xs font-medium ${
+                                                            group.submission_status === 'submitted'
+                                                                ? 'bg-tertiary-container/20 text-tertiary'
+                                                                : 'bg-surface-container text-on-surface/70'
+                                                        }`}
+                                                    >
+                                                        {group.submission_label ?? '—'}
+                                                    </span>
+                                                    {project.subject_mode === 'per_group' && (
+                                                        <DeleteProfessorGroupControl
+                                                            project={project}
+                                                            group={group}
+                                                        />
+                                                    )}
+                                                </div>
                                             </div>
-                                            <span
-                                                className={`rounded-full px-2 py-1 text-xs font-medium ${
-                                                    group.submission_status ===
-                                                    'submitted'
-                                                        ? 'bg-tertiary-container/20 text-tertiary'
-                                                        : 'bg-surface-container text-on-surface/70'
-                                                }`}
-                                            >
-                                                {group.submission_label ?? '—'}
-                                            </span>
+                                            {project.subject_mode === 'per_group' && (
+                                                <GroupSubjectForm project={project} group={group} />
+                                            )}
                                         </div>
                                     ))
                                 )}

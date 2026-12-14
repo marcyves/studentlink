@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Student;
 use App\Enums\CourseActivityAction;
 use App\Enums\DeliverableType;
 use App\Enums\PeerEvaluationStatus;
+use App\Enums\SubjectMode;
 use App\Http\Controllers\Controller;
 use App\Models\Course;
 use App\Models\Group;
@@ -14,6 +15,7 @@ use App\Models\User;
 use App\Services\CourseActivityRecorder;
 use App\Services\EmailDomainService;
 use App\Services\GroupDeliverableService;
+use App\Services\SubjectFileStorage;
 use App\Support\DeliverablePresenter;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -22,6 +24,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class DashboardController extends Controller
 {
@@ -48,11 +51,13 @@ class DashboardController extends Controller
         $user = auth()->user();
         $groups = $this->studentGroups($user);
         $openProjects = $this->openProjects($user, $groups);
+        $professorProjects = $this->professorLedProjects($user, $groups);
 
         return Inertia::render('Student/Groups', [
             'openProjects' => $openProjects,
+            'professorProjects' => $professorProjects,
             'showJoinCourse' => $user->courses()->doesntExist(),
-            'showCreateOrJoinGroup' => $openProjects->isNotEmpty(),
+            'showCreateOrJoinGroup' => $openProjects->isNotEmpty() || $professorProjects->isNotEmpty(),
         ]);
     }
 
@@ -100,6 +105,12 @@ class DashboardController extends Controller
             abort(403, __('Inscrivez-vous au cours avant de créer un groupe.'));
         }
 
+        if ($project->subjectMode() === SubjectMode::PerGroup) {
+            throw ValidationException::withMessages([
+                'project_id' => __('Le professeur crée les groupes de ce projet.'),
+            ]);
+        }
+
         DB::transaction(function () use ($user, $project, $validated) {
             $group = Group::create([
                 'project_id' => $project->id,
@@ -133,31 +144,45 @@ class DashboardController extends Controller
             ]);
         }
 
-        $user = $request->user();
+        $this->joinExistingGroup($request->user(), $group, 'invite_code');
 
-        if ($group->members()->where('users.id', $user->id)->exists()) {
+        return back()->with('success', __('Vous avez rejoint « :name ».', ['name' => $group->name]));
+    }
+
+    public function joinAssignedGroup(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'group_id' => ['required', 'integer', 'exists:groups,id'],
+        ]);
+
+        $group = Group::query()
+            ->with('project.course')
+            ->findOrFail($validated['group_id']);
+
+        if ($group->project->subjectMode() !== SubjectMode::PerGroup) {
             throw ValidationException::withMessages([
-                'invite_code' => __('Vous faites déjà partie de ce groupe.'),
+                'group_id' => __('Ce groupe n\'est pas proposé par le professeur.'),
             ]);
         }
 
-        $course = $group->project->course;
-        $alreadyEnrolled = $user->courses()->where('courses.id', $course->id)->exists();
-
-        if (! $alreadyEnrolled) {
-            $this->ensureEmailAllowedForCourse($user->email, $course);
-            $user->courses()->attach($course->id);
-            $this->activities->record($user, $course, CourseActivityAction::JoinedCourse);
-        }
-
-        $group->members()->attach($user->id, ['is_leader' => false]);
-        $this->activities->record($user, $course, CourseActivityAction::JoinedGroup, $group->name);
-
-        if (! $group->submission) {
-            $group->submission()->create(['status' => 'pending']);
-        }
+        $this->joinExistingGroup($request->user(), $group, 'group_id');
 
         return back()->with('success', __('Vous avez rejoint « :name ».', ['name' => $group->name]));
+    }
+
+    public function downloadSubject(Request $request, Group $group, SubjectFileStorage $files): StreamedResponse
+    {
+        if (! $group->members()->where('users.id', $request->user()->id)->exists()) {
+            abort(403);
+        }
+
+        $group->loadMissing('project');
+
+        if ($group->project->subjectMode() === SubjectMode::PerGroup) {
+            return $files->download($group->subject_file_path, $group->subject_original_name);
+        }
+
+        return $files->download($group->project->subject_file_path, $group->project->subject_original_name);
     }
 
     public function leaveGroup(Request $request, Group $group): RedirectResponse
@@ -206,6 +231,40 @@ class DashboardController extends Controller
         return $groups;
     }
 
+    private function joinExistingGroup(User $user, Group $group, string $errorKey): void
+    {
+        if ($group->members()->where('users.id', $user->id)->exists()) {
+            throw ValidationException::withMessages([
+                $errorKey => __('Vous faites déjà partie de ce groupe.'),
+            ]);
+        }
+
+        if (
+            $group->project->subjectMode() === SubjectMode::PerGroup
+            && $user->groups()->where('groups.project_id', $group->project_id)->exists()
+        ) {
+            throw ValidationException::withMessages([
+                $errorKey => __('Vous avez déjà un groupe sur ce projet.'),
+            ]);
+        }
+
+        $course = $group->project->course;
+        $alreadyEnrolled = $user->courses()->where('courses.id', $course->id)->exists();
+
+        if (! $alreadyEnrolled) {
+            $this->ensureEmailAllowedForCourse($user->email, $course, $errorKey);
+            $user->courses()->attach($course->id);
+            $this->activities->record($user, $course, CourseActivityAction::JoinedCourse);
+        }
+
+        $group->members()->attach($user->id, ['is_leader' => false]);
+        $this->activities->record($user, $course, CourseActivityAction::JoinedGroup, $group->name);
+
+        if (! $group->submission) {
+            $group->submission()->create(['status' => 'pending']);
+        }
+    }
+
     /**
      * @param  Collection<int, Group>  $groups
      * @return Collection<int, array{id: int, title: string, course: string, ends_at: string|null}>
@@ -221,11 +280,47 @@ class DashboardController extends Controller
             ->flatMap(function (Course $course) use ($projectIdsWithGroup) {
                 return $course->projects
                     ->reject(fn (Project $project) => $projectIdsWithGroup->contains($project->id))
+                    ->reject(fn (Project $project) => $project->subjectMode() === SubjectMode::PerGroup)
                     ->map(fn (Project $project) => [
                         'id' => $project->id,
                         'title' => $project->title,
                         'course' => $course->title,
                         'ends_at' => $project->ends_at?->toIso8601String(),
+                    ]);
+            })
+            ->values();
+    }
+
+    /**
+     * Projects whose groups are created by the professor. Students join one of those groups.
+     *
+     * @param  Collection<int, Group>  $groups
+     * @return Collection<int, array{id: int, title: string, course: string, groups: Collection<int, array{id: int, name: string, has_subject: bool}>}>
+     */
+    private function professorLedProjects(User $user, Collection $groups): Collection
+    {
+        $projectIdsWithGroup = $groups->pluck('project_id');
+
+        return $user->courses()
+            ->with(['projects' => function ($query) {
+                $query->where('subject_mode', SubjectMode::PerGroup->value)
+                    ->orderBy('ends_at')
+                    ->with(['groups' => fn ($groups) => $groups->orderBy('name')->orderBy('id')]);
+            }])
+            ->orderBy('title')
+            ->get()
+            ->flatMap(function (Course $course) use ($projectIdsWithGroup) {
+                return $course->projects
+                    ->reject(fn (Project $project) => $projectIdsWithGroup->contains($project->id))
+                    ->map(fn (Project $project) => [
+                        'id' => $project->id,
+                        'title' => $project->title,
+                        'course' => $course->title,
+                        'groups' => $project->groups->map(fn (Group $group) => [
+                            'id' => $group->id,
+                            'name' => $group->name,
+                            'has_subject' => filled($group->subject_file_path),
+                        ])->values(),
                     ]);
             })
             ->values();
@@ -271,7 +366,7 @@ class DashboardController extends Controller
         $user->courses()->syncWithoutDetaching($missing->all());
     }
 
-    private function ensureEmailAllowedForCourse(string $email, Course $course): void
+    private function ensureEmailAllowedForCourse(string $email, Course $course, string $errorKey = 'join_code'): void
     {
         if ($this->emailDomains->isAllowedForCourse($email, $course)) {
             return;
@@ -282,7 +377,7 @@ class DashboardController extends Controller
             ->implode(', ');
 
         throw ValidationException::withMessages([
-            'join_code' => __('Adresse non autorisée pour ce cours. Domaines acceptés : :domains.', [
+            $errorKey => __('Adresse non autorisée pour ce cours. Domaines acceptés : :domains.', [
                 'domains' => $domains,
             ]),
         ]);
@@ -304,11 +399,32 @@ class DashboardController extends Controller
                 'deliverable_label' => ($group->project->deliverable_type ?? DeliverableType::None)->label(),
             ],
             'members_count' => $group->members->count(),
+            'subject' => $this->subjectForMember($group),
             'submission' => $group->submission ? [
                 'status' => $group->submission->status->value,
                 'label' => $group->submission->status->label(),
             ] : null,
             'deliverable' => $this->deliverables->present($group->project, $group->submission),
+        ];
+    }
+
+    /**
+     * @return array{mode: string, available: bool, name: ?string, url: ?string}
+     */
+    private function subjectForMember(Group $group): array
+    {
+        $project = $group->project;
+        $perGroup = $project->subjectMode() === SubjectMode::PerGroup;
+        $name = $perGroup ? $group->subject_original_name : $project->subject_original_name;
+        $available = $perGroup
+            ? filled($group->subject_file_path)
+            : filled($project->subject_file_path);
+
+        return [
+            'mode' => $project->subjectMode()->value,
+            'available' => $available,
+            'name' => $available ? $name : null,
+            'url' => $available ? route('student.groups.subject', $group) : null,
         ];
     }
 }

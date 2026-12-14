@@ -49,6 +49,15 @@ class DashboardController extends Controller
                         'description' => $project->description,
                         'deliverable_type' => ($project->deliverable_type ?? DeliverableType::None)->value,
                         'deliverable_label' => ($project->deliverable_type ?? DeliverableType::None)->label(),
+                        'subject_mode' => $project->subjectMode()->value,
+                        'subject_label' => $project->subjectMode()->label(),
+                        'subject' => [
+                            'available' => filled($project->subject_file_path),
+                            'name' => $project->subject_original_name,
+                            'url' => filled($project->subject_file_path)
+                                ? route('professor.projects.subject.download', $project)
+                                : null,
+                        ],
                         'starts_at' => $project->starts_at?->format('d/m/Y'),
                         'ends_at' => $project->ends_at?->format('d/m/Y'),
                         'starts_on' => $project->starts_at?->format('Y-m-d') ?? '',
@@ -63,9 +72,17 @@ class DashboardController extends Controller
                         'groups' => $project->groups->map(fn (Group $group) => [
                             'id' => $group->id,
                             'name' => $group->name,
+                            'invite_code' => $group->invite_code,
                             'members_count' => $group->members->count(),
                             'submission_status' => $group->submission?->status->value,
                             'submission_label' => $group->submission?->status->label(),
+                            'subject' => [
+                                'available' => filled($group->subject_file_path),
+                                'name' => $group->subject_original_name,
+                                'url' => filled($group->subject_file_path)
+                                    ? route('professor.projects.groups.subject.download', [$project, $group])
+                                    : null,
+                            ],
                         ]),
                         'score_signals' => $signals[$project->id] ?? [],
                     ]),
