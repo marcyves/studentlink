@@ -4,6 +4,8 @@ import InputError from '@/Components/InputError';
 import InputLabel from '@/Components/InputLabel';
 import Modal from '@/Components/Modal';
 import PrimaryButton from '@/Components/PrimaryButton';
+import RichText from '@/Components/RichText';
+import RichTextEditor from '@/Components/RichTextEditor';
 import TextInput from '@/Components/TextInput';
 import ProfessorLayout from '@/Layouts/ProfessorLayout';
 import { useT } from '@/i18n';
@@ -251,12 +253,12 @@ function CreateProjectForm({ course, deliverableTypes, initiallyOpen = false }) 
                             htmlFor={`project-description-${course.id}`}
                             value={t('Description')}
                         />
-                        <textarea
+                        <RichTextEditor
                             id={`project-description-${course.id}`}
                             value={data.description}
-                            onChange={(e) => setData('description', e.target.value)}
-                            rows={3}
-                            className="mt-1 block w-full rounded-studentlink border-gray-300 shadow-sm focus:border-primary-container focus:ring-primary-container lg:min-h-48"
+                            onChange={(html) => setData('description', html)}
+                            placeholder={t('Décrivez le projet…')}
+                            contentClassName="lg:min-h-48"
                         />
                         <InputError message={errors.description} className="mt-2" />
                     </div>
@@ -634,12 +636,11 @@ function EditProjectForm({ project, deliverableTypes }) {
                     htmlFor={`edit-project-description-${project.id}`}
                     value={t('Description')}
                 />
-                <textarea
+                <RichTextEditor
                     id={`edit-project-description-${project.id}`}
                     value={data.description}
-                    onChange={(e) => setData('description', e.target.value)}
-                    rows={3}
-                    className="mt-1 block w-full rounded-studentlink border-gray-300 shadow-sm focus:border-primary-container focus:ring-primary-container"
+                    onChange={(html) => setData('description', html)}
+                    placeholder={t('Décrivez le projet…')}
                 />
                 <InputError message={errors.description} className="mt-2" />
             </div>
@@ -1193,9 +1194,10 @@ export default function Dashboard({ courses, deliverableTypes }) {
                                         {project.title}
                                     </h3>
                                     {project.description && (
-                                        <p className="mt-1 text-sm text-on-surface/70">
-                                            {project.description}
-                                        </p>
+                                        <RichText
+                                            html={project.description}
+                                            className="mt-1 max-w-2xl text-sm text-on-surface/70"
+                                        />
                                     )}
                                     <p className="text-xs text-on-surface/60">
                                         {projectPeriod(project, t)} · {t('Livrable : :label', { label: project.deliverable_label })} · {t('Sujet : :label', { label: project.subject_label })} ·{' '}

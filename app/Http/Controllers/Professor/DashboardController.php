@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Course;
 use App\Models\Group;
 use App\Models\Project;
+use App\Support\HtmlDescription;
 use App\Support\PeerScoreSignal;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -46,7 +47,7 @@ class DashboardController extends Controller
                     'projects' => $course->projects->map(fn (Project $project) => [
                         'id' => $project->id,
                         'title' => $project->title,
-                        'description' => $project->description,
+                        'description' => HtmlDescription::sanitize($project->description),
                         'deliverable_type' => ($project->deliverable_type ?? DeliverableType::None)->value,
                         'deliverable_label' => ($project->deliverable_type ?? DeliverableType::None)->label(),
                         'subject_mode' => $project->subjectMode()->value,

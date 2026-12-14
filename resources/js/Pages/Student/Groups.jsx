@@ -1,4 +1,5 @@
 import FlashMessage from '@/Components/FlashMessage';
+import RichText from '@/Components/RichText';
 import Icon from '@/Components/Icon';
 import InputError from '@/Components/InputError';
 import PrimaryButton from '@/Components/PrimaryButton';
@@ -45,6 +46,7 @@ function CreateGroupForm({ projects }) {
         project_id: projects[0]?.id ?? '',
         name: '',
     });
+    const selected = projects.find((project) => String(project.id) === String(data.project_id));
 
     if (!projects.length) {
         return null;
@@ -75,6 +77,9 @@ function CreateGroupForm({ projects }) {
                     </option>
                 ))}
             </select>
+            {selected?.description && (
+                <RichText html={selected.description} className="text-sm text-on-surface/80" />
+            )}
             <TextInput
                 value={data.name}
                 onChange={(e) => setData('name', e.target.value)}
@@ -118,6 +123,9 @@ function JoinProfessorProject({ project }) {
             <p className="text-sm text-on-surface">
                 {project.course ? `${project.course} — ${project.title}` : project.title}
             </p>
+            {project.description && (
+                <RichText html={project.description} className="text-sm text-on-surface/80" />
+            )}
             <p className="text-xs text-on-surface/60">
                 {t('Les groupes sont créés par le professeur. Rejoignez le vôtre.')}
             </p>

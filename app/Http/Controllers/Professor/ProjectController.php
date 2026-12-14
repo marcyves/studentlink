@@ -10,6 +10,7 @@ use App\Models\Project;
 use App\Models\Submission;
 use App\Models\SubmissionArchive;
 use App\Services\SubjectFileStorage;
+use App\Support\HtmlDescription;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -48,7 +49,7 @@ class ProjectController extends Controller
         DB::transaction(function () use ($course, $files, $mode, $request, $validated) {
             $project = $course->projects()->create([
                 'title' => $validated['title'],
-                'description' => $validated['description'] ?? null,
+                'description' => HtmlDescription::sanitize($validated['description'] ?? null),
                 'deliverable_type' => $validated['deliverable_type'],
                 'subject_mode' => $mode,
                 'starts_at' => $validated['starts_at'],
@@ -86,7 +87,7 @@ class ProjectController extends Controller
 
         $project->update([
             'title' => $validated['title'],
-            'description' => $validated['description'] ?? null,
+            'description' => HtmlDescription::sanitize($validated['description'] ?? null),
             'deliverable_type' => $validated['deliverable_type'],
             'starts_at' => $validated['starts_at'],
             'ends_at' => $validated['ends_at'],
@@ -161,7 +162,7 @@ class ProjectController extends Controller
     {
         return [
             'title' => ['required', 'string', 'max:255'],
-            'description' => ['nullable', 'string', 'max:5000'],
+            'description' => ['nullable', 'string', 'max:20000'],
             'deliverable_type' => ['required', Rule::enum(DeliverableType::class)],
             'starts_at' => ['required', 'date'],
             'ends_at' => ['required', 'date', 'after_or_equal:starts_at'],
