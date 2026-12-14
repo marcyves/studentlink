@@ -81,7 +81,7 @@ export default function Welcome({ auth, canLogin, canRegister, registrationHint 
                         <StudentLinkBrand showTagline={false} />
 
                         <p className="mt-6 text-lg text-on-surface/70 md:text-xl">
-                            {t('Plateforme de collaboration académique — autonomie étudiante, évaluation par les pairs, supervision enseignante.')}
+                            {t('Plateforme de collaboration académique. Autonomie étudiante, évaluation par les pairs, supervision enseignante.')}
                         </p>
 
                         {!auth.user && (
@@ -134,7 +134,7 @@ export default function Welcome({ auth, canLogin, canRegister, registrationHint 
                             </h2>
                             <p className="mx-auto mt-4 max-w-lg text-sm text-white/80">
                                 {registrationHint
-                                    ? t('Inscrivez-vous avec votre adresse institutionnelle (:hint), puis rejoignez un cours avec le code fourni par votre enseignant.', { hint: registrationHint })
+                                    ? t('Inscrivez-vous avec votre adresse institutionnelle, puis rejoignez un cours avec le code fourni par votre enseignant.', { hint: registrationHint })
                                     : t('Inscrivez-vous avec votre adresse institutionnelle, puis rejoignez un cours avec le code fourni par votre enseignant.')}
                             </p>
                             <div className="mt-6 flex flex-col items-center justify-center gap-3 sm:flex-row">
