@@ -7,7 +7,7 @@ use Symfony\Component\HtmlSanitizer\HtmlSanitizerAction;
 use Symfony\Component\HtmlSanitizer\HtmlSanitizerConfig;
 
 /**
- * Allowlist sanitizer for project descriptions written in the professor editor.
+ * Allowlist sanitizer for course and project descriptions written in the professor editor.
  * The result is stored and later rendered as HTML, so scripts cannot run.
  */
 class HtmlDescription

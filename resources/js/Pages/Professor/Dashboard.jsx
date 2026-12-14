@@ -104,12 +104,11 @@ function CreateCourseForm({ initiallyOpen = false }) {
 
             <div>
                 <InputLabel htmlFor="course-description" value={t('Description')} />
-                <textarea
+                <RichTextEditor
                     id="course-description"
                     value={data.description}
-                    onChange={(e) => setData('description', e.target.value)}
-                    rows={3}
-                    className="mt-1 block w-full rounded-studentlink border-gray-300 shadow-sm focus:border-primary-container focus:ring-primary-container"
+                    onChange={(html) => setData('description', html)}
+                    placeholder={t('Décrivez le cours…')}
                 />
                 <InputError message={errors.description} className="mt-2" />
             </div>
@@ -517,12 +516,11 @@ function EditCourseForm({ course }) {
                     htmlFor={`edit-course-description-${course.id}`}
                     value={t('Description')}
                 />
-                <textarea
+                <RichTextEditor
                     id={`edit-course-description-${course.id}`}
                     value={data.description}
-                    onChange={(e) => setData('description', e.target.value)}
-                    rows={3}
-                    className="mt-1 block w-full rounded-studentlink border-gray-300 shadow-sm focus:border-primary-container focus:ring-primary-container"
+                    onChange={(html) => setData('description', html)}
+                    placeholder={t('Décrivez le cours…')}
                 />
                 <InputError message={errors.description} className="mt-2" />
             </div>
@@ -1344,9 +1342,10 @@ export default function Dashboard({ courses, deliverableTypes }) {
                                 {course.title}
                             </h2>
                             {course.description && (
-                                <p className="mt-1 max-w-2xl text-sm text-on-surface/70">
-                                    {course.description}
-                                </p>
+                                <RichText
+                                    html={course.description}
+                                    className="mt-1 max-w-2xl text-sm text-on-surface/70"
+                                />
                             )}
                             <p className="text-sm text-on-surface/60">
                                 {course.students_count > 1
