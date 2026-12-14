@@ -18,15 +18,15 @@ function SetCard({ evaluation }) {
     return (
         <Link
             href={route('student.evaluations.show', evaluation.id)}
-            className="block rounded-studentlink border border-primary-container/20 bg-card p-4 transition hover:border-secondary/40"
+            className="block rounded-studentlink border border-line bg-card p-4 transition hover:border-rose"
         >
             <div className="flex items-start justify-between gap-3">
                 <div>
                     <span
                         className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium ${
                             isInter
-                                ? 'bg-secondary/10 text-secondary'
-                                : 'bg-primary-container/10 text-primary-container'
+                                ? 'bg-cyan text-ink'
+                                : 'bg-ink text-white'
                         }`}
                     >
                         <Icon
@@ -47,7 +47,7 @@ function SetCard({ evaluation }) {
                 <span
                     className={`shrink-0 rounded-full px-2 py-1 text-xs font-medium ${
                         evaluation.status === 'pending'
-                            ? 'bg-secondary/10 text-secondary'
+                            ? 'bg-rose text-white'
                             : 'bg-tertiary-container/20 text-tertiary'
                     }`}
                 >
@@ -87,7 +87,7 @@ export default function Index({ pending, completed, stats }) {
                     {t('À compléter')}
                 </h2>
                 {pending.length === 0 ? (
-                    <p className="rounded-studentlink border border-dashed border-outline-variant/50 p-6 text-center text-sm text-on-surface/60">
+                    <p className="rounded-studentlink border border-dashed border-line p-6 text-center text-sm text-on-surface/60">
                         {t('Aucune évaluation en attente.')}
                     </p>
                 ) : (

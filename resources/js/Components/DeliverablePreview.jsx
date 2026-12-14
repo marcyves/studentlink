@@ -60,7 +60,7 @@ export default function DeliverablePreview({ deliverable }) {
                 href={deliverable.link}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="break-all text-sm font-medium text-primary-container underline"
+                className="break-all text-sm font-medium text-primary underline decoration-rose underline-offset-2"
             >
                 {deliverable.link}
             </a>
@@ -72,7 +72,7 @@ export default function DeliverablePreview({ deliverable }) {
             <a
                 href={deliverable.url}
                 download={deliverable.original_name || true}
-                className="inline-flex items-center gap-1 text-sm font-medium text-primary-container"
+                className="inline-flex items-center gap-1 text-sm font-semibold text-primary underline decoration-rose underline-offset-2"
             >
                 <Icon name="download" className="text-base" />
                 {t('Télécharger :name', {

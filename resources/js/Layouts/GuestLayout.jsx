@@ -4,16 +4,22 @@ import { Link } from '@inertiajs/react';
 
 export default function GuestLayout({ children }) {
     return (
-        <div className="mesh-gradient relative flex min-h-screen flex-col items-center justify-center px-4 py-10">
-            <div className="absolute right-4 top-4">
+        <div className="relative flex min-h-screen flex-col bg-surface">
+            <header className="flex min-h-[66px] items-center justify-end border-b border-line bg-card px-4">
                 <ThemeToggle />
-            </div>
-            <Link href="/" className="mb-8">
-                <StudentLinkBrand titleClassName="text-3xl font-bold tracking-tight text-primary" />
-            </Link>
+            </header>
+            <div className="flex flex-1 flex-col items-center justify-center px-4 py-10">
+                <Link href="/" className="mb-8">
+                    <StudentLinkBrand
+                        showTagline={false}
+                        titleClassName="font-display text-4xl uppercase leading-none tracking-wide text-on-surface"
+                    />
+                </Link>
 
-            <div className="w-full max-w-md rounded-studentlink border border-primary-container/10 bg-card p-6 shadow-sm md:p-8">
-                {children}
+                <div className="w-full max-w-md border border-line bg-card">
+                    <div className="h-1.5 bg-cyan" />
+                    <div className="p-6 md:p-8">{children}</div>
+                </div>
             </div>
         </div>
     );

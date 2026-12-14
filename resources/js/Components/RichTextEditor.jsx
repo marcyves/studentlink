@@ -32,10 +32,10 @@ function ToolButton({ label, active = false, onClick, children }) {
             aria-pressed={active}
             onMouseDown={(event) => event.preventDefault()}
             onClick={onClick}
-            className={`inline-flex h-8 min-w-8 items-center justify-center rounded-md px-1.5 text-sm font-medium ${
+            className={`inline-flex h-8 min-w-8 items-center justify-center px-1.5 text-sm font-medium ${
                 active
                     ? 'bg-primary-container text-white'
-                    : 'text-on-surface/80 hover:bg-primary-container/10'
+                    : 'text-on-surface/80 hover:bg-surface-container'
             }`}
         >
             {children}
@@ -181,8 +181,8 @@ export default function RichTextEditor({
     };
 
     return (
-        <div className="rich-text-editor mt-1 overflow-hidden rounded-studentlink border border-gray-300 bg-card shadow-sm focus-within:border-primary-container focus-within:ring-1 focus-within:ring-primary-container">
-            <div className="flex flex-wrap items-center gap-1 border-b border-gray-300 bg-surface-container/50 px-2 py-1.5">
+        <div className="rich-text-editor mt-1 overflow-hidden rounded-studentlink border border-line bg-card shadow-sm focus-within:border-cyan focus-within:ring-1 focus-within:ring-cyan">
+            <div className="flex flex-wrap items-center gap-1 border-b border-line bg-surface-container/50 px-2 py-1.5">
                 <ToolButton
                     label={t('Titre 2')}
                     active={active?.h2}
@@ -231,7 +231,7 @@ export default function RichTextEditor({
             </div>
 
             {linkOpen && (
-                <div className="space-y-1 border-b border-gray-300 px-2 py-2">
+                <div className="space-y-1 border-b border-line px-2 py-2">
                     <div className="flex flex-wrap items-center gap-2">
                         <input
                             type="text"
@@ -253,12 +253,12 @@ export default function RichTextEditor({
                             }}
                             placeholder="https://"
                             aria-label={t('Adresse du lien')}
-                            className="min-w-[12rem] flex-1 rounded-md border-gray-300 bg-card text-sm text-on-surface shadow-sm focus:border-primary-container focus:ring-primary-container"
+                            className="min-w-[12rem] flex-1 border-line bg-surface-container text-sm text-on-surface shadow-none focus:border-cyan focus:ring-cyan"
                         />
                         <button
                             type="button"
                             onClick={applyLink}
-                            className="text-sm font-medium text-primary-container"
+                            className="text-sm font-semibold uppercase tracking-wide text-rose"
                         >
                             {t('Appliquer')}
                         </button>

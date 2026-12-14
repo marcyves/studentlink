@@ -27,7 +27,7 @@ export default function UserMenu() {
                     aria-label={t('Langue')}
                     value={locale}
                     onChange={changeLocale}
-                    className="h-9 rounded-studentlink border border-primary-container/20 bg-card px-2 text-sm text-on-surface"
+                    className="h-9 border border-line bg-surface-container px-2 text-sm text-on-surface"
                 >
                     {locales.map((item) => (
                         <option key={item.value} value={item.value}>
@@ -41,7 +41,7 @@ export default function UserMenu() {
             <Dropdown.Trigger>
                 <button
                     type="button"
-                    className="inline-flex max-w-[10rem] items-center gap-1 rounded-studentlink border border-primary-container/20 bg-card px-3 py-2 text-sm font-medium text-on-surface sm:max-w-none"
+                    className="inline-flex max-w-[8rem] items-center gap-1 border border-line bg-card px-3 py-2 text-sm font-medium text-on-surface sm:max-w-none"
                 >
                     <span className="truncate">{auth.user.name}</span>
                     <Icon
@@ -52,7 +52,7 @@ export default function UserMenu() {
             </Dropdown.Trigger>
 
             <Dropdown.Content
-                contentClasses="overflow-hidden rounded-studentlink border border-primary-container/10 bg-card py-1 shadow-lg"
+                contentClasses="overflow-hidden border border-line bg-card py-1 shadow-ipag"
             >
                 {!onProfile && (
                     <Dropdown.Link href={route('profile.edit')} className={linkClass}>

@@ -16,7 +16,7 @@ function IconAction({ label, icon, onClick, disabled = false, tone = 'primary' }
     const toneClass =
         tone === 'danger'
             ? 'text-red-700 hover:bg-red-50'
-            : 'text-primary-container hover:bg-primary-container/10';
+            : 'text-primary-container hover:bg-surface-container';
 
     return (
         <button
@@ -69,7 +69,7 @@ function CreateCourseForm({ initiallyOpen = false }) {
                 <button
                     type="button"
                     onClick={() => setOpen(true)}
-                    className="inline-flex items-center gap-2 rounded-studentlink bg-primary-container px-4 py-2 text-sm font-medium text-white"
+                    className="sl-btn"
                 >
                     <Icon name="add" className="text-base" />
                     {t('Nouveau cours')}
@@ -81,7 +81,7 @@ function CreateCourseForm({ initiallyOpen = false }) {
     return (
         <form
             onSubmit={submit}
-            className="mb-8 space-y-4 rounded-studentlink border border-primary-container/20 bg-card p-4"
+            className="mb-8 space-y-4 rounded-studentlink border border-line bg-card p-4"
         >
             <div>
                 <h2 className="text-sm font-semibold text-on-surface">{t('Nouveau cours')}</h2>
@@ -109,7 +109,7 @@ function CreateCourseForm({ initiallyOpen = false }) {
                     value={data.description}
                     onChange={(e) => setData('description', e.target.value)}
                     rows={3}
-                    className="mt-1 block w-full rounded-studentlink border-gray-300 shadow-sm focus:border-primary-container focus:ring-primary-container"
+                    className="mt-1 block w-full rounded-studentlink border-line shadow-sm focus:border-cyan focus:ring-cyan"
                 />
                 <InputError message={errors.description} className="mt-2" />
             </div>
@@ -163,7 +163,7 @@ function DeliverableTypeSelect({ id, value, onChange, types }) {
             id={id}
             value={value}
             onChange={onChange}
-            className="mt-1 block w-full rounded-studentlink border-gray-300 shadow-sm focus:border-primary-container focus:ring-primary-container"
+            className="mt-1 block w-full rounded-studentlink border-line shadow-sm focus:border-cyan focus:ring-cyan"
             required
         >
             {types.map((type) => (
@@ -228,7 +228,7 @@ function CreateProjectForm({ course, deliverableTypes, initiallyOpen = false }) 
             <button
                 type="button"
                 onClick={() => setOpen(true)}
-                className="mb-4 inline-flex items-center gap-2 rounded-studentlink border border-primary-container/30 bg-card px-3 py-2 text-sm font-medium text-primary-container"
+                className="sl-btn mb-4"
             >
                 <Icon name="add" className="text-base" />
                 {t('Nouveau projet')}
@@ -239,7 +239,7 @@ function CreateProjectForm({ course, deliverableTypes, initiallyOpen = false }) 
     return (
         <form
             onSubmit={submit}
-            className="mb-4 space-y-4 rounded-studentlink border border-dashed border-primary-container/30 bg-card p-4"
+            className="mb-4 space-y-4 rounded-studentlink border border-dashed border-line bg-card p-4"
         >
             <h3 className="text-sm font-semibold text-on-surface">{t('Nouveau projet')}</h3>
 
@@ -311,7 +311,7 @@ function CreateProjectForm({ course, deliverableTypes, initiallyOpen = false }) 
                             ].map((mode) => (
                                 <label
                                     key={mode.value}
-                                    className="flex cursor-pointer gap-2 rounded-studentlink border border-primary-container/20 p-3"
+                                    className="flex cursor-pointer gap-2 rounded-studentlink border border-line p-3"
                                 >
                                     <input
                                         type="radio"
@@ -326,7 +326,7 @@ function CreateProjectForm({ course, deliverableTypes, initiallyOpen = false }) 
                                                     mode.value === 'shared' ? data.subject : null,
                                             })
                                         }
-                                        className="mt-1 border-gray-300 text-primary-container focus:ring-primary-container"
+                                        className="mt-1 border-line text-primary-container focus:ring-cyan"
                                     />
                                     <span>
                                         <span className="block text-sm font-medium text-on-surface">
@@ -498,7 +498,7 @@ function EditCourseForm({ course }) {
     return (
         <form
             onSubmit={submit}
-            className="mt-3 w-full space-y-3 rounded-studentlink border border-primary-container/20 bg-card p-4"
+            className="mt-3 w-full space-y-3 rounded-studentlink border border-line bg-card p-4"
         >
             <h3 className="text-sm font-semibold text-on-surface">{t('Modifier le cours')}</h3>
             <div>
@@ -522,7 +522,7 @@ function EditCourseForm({ course }) {
                     value={data.description}
                     onChange={(e) => setData('description', e.target.value)}
                     rows={3}
-                    className="mt-1 block w-full rounded-studentlink border-gray-300 shadow-sm focus:border-primary-container focus:ring-primary-container"
+                    className="mt-1 block w-full rounded-studentlink border-line shadow-sm focus:border-cyan focus:ring-cyan"
                 />
                 <InputError message={errors.description} className="mt-2" />
             </div>
@@ -678,7 +678,7 @@ function EditProjectForm({ project, deliverableTypes }) {
     return (
         <form
             onSubmit={submit}
-            className="mt-3 w-full space-y-3 rounded-studentlink border border-primary-container/20 bg-card p-4"
+            className="mt-3 w-full space-y-3 rounded-studentlink border border-line bg-card p-4"
         >
             <h4 className="text-sm font-semibold text-on-surface">{t('Modifier le projet')}</h4>
             <div>
@@ -894,7 +894,7 @@ function ProjectSubjectPanel({ project }) {
     };
 
     return (
-        <div className="border-b border-primary-container/10 px-4 py-3">
+        <div className="border-b border-line px-4 py-3">
             <p className="flex items-center gap-1 text-sm font-medium text-on-surface">
                 <Icon name="description" className="text-base text-primary-container" />
                 {t('Sujet unique')}
@@ -905,7 +905,7 @@ function ProjectSubjectPanel({ project }) {
             {available && (
                 <a
                     href={project.subject.url}
-                    className="mt-2 inline-flex items-center gap-1 text-sm font-medium text-primary-container hover:underline"
+                    className="mt-2 inline-flex items-center gap-1 text-sm font-medium text-primary underline decoration-rose/60 underline-offset-2 hover:decoration-rose"
                 >
                     <Icon name="download" className="text-base" />
                     {project.subject.name || t('Télécharger le sujet')}
@@ -1088,7 +1088,7 @@ function GroupSubjectForm({ project, group, cohortSize = 1 }) {
     };
 
     return (
-        <div className="mt-3 rounded-studentlink border border-primary-container/15 bg-surface-container/40 p-3">
+        <div className="mt-3 rounded-studentlink border border-line bg-surface-container/40 p-3">
             <p className="flex items-center gap-1 text-xs font-semibold uppercase tracking-wide text-on-surface/50">
                 <Icon name="description" className="text-base" />
                 {cohortSize > 1 ? t('Sujet partagé') : t('Sujet du groupe')}
@@ -1103,7 +1103,7 @@ function GroupSubjectForm({ project, group, cohortSize = 1 }) {
             {available && (
                 <a
                     href={group.subject.url}
-                    className="mt-2 inline-flex items-center gap-1 text-sm font-medium text-primary-container hover:underline"
+                    className="mt-2 inline-flex items-center gap-1 text-sm font-medium text-primary underline decoration-rose/60 underline-offset-2 hover:decoration-rose"
                 >
                     <Icon name="download" className="text-base" />
                     {group.subject.name || t('Télécharger le sujet')}
@@ -1364,7 +1364,7 @@ export default function Dashboard({ courses, deliverableTypes }) {
                             <div className="mt-2 flex flex-wrap items-center gap-4">
                                 <Link
                                     href={route('professor.courses.activity', course.id)}
-                                    className="inline-flex items-center gap-1 text-sm font-medium text-primary-container hover:underline"
+                                    className="inline-flex items-center gap-1 text-sm font-medium text-primary underline decoration-rose/60 underline-offset-2 hover:decoration-rose"
                                 >
                                     <Icon name="monitoring" className="text-base" />
                                     {t('Activité de la classe')}
@@ -1394,9 +1394,9 @@ export default function Dashboard({ courses, deliverableTypes }) {
                     {course.projects.map((project) => (
                         <div
                             key={project.id}
-                            className="mb-4 overflow-hidden rounded-studentlink border border-primary-container/20 bg-card"
+                            className="mb-4 overflow-hidden rounded-studentlink border border-line bg-card"
                         >
-                            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-primary-container/10 bg-primary-container/5 px-4 py-3">
+                            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-surface-container px-4 py-3">
                                 <div>
                                     <h3 className="font-medium text-on-surface">
                                         {project.title}
@@ -1429,7 +1429,7 @@ export default function Dashboard({ courses, deliverableTypes }) {
                                 </div>
                                 <Link
                                     href={route('professor.rubrics.edit', project.id)}
-                                    className="inline-flex items-center gap-1 rounded-studentlink bg-secondary px-3 py-2 text-sm font-medium text-white"
+                                    className="sl-btn"
                                 >
                                     <Icon name="tune" className="text-base" />
                                     {t('Grille')}
@@ -1443,7 +1443,7 @@ export default function Dashboard({ courses, deliverableTypes }) {
                                 </Link>
                                 <a
                                     href={route('professor.grades.export', project.id)}
-                                    className="inline-flex items-center gap-1 rounded-studentlink border border-primary-container/30 bg-card px-3 py-2 text-sm font-medium text-primary-container"
+                                    className="sl-btn-secondary"
                                 >
                                     <Icon name="download" className="text-base" />
                                     {t('Export CSV')}
@@ -1474,12 +1474,12 @@ export default function Dashboard({ courses, deliverableTypes }) {
                             )}
 
                             {project.subject_mode === 'per_group' && (
-                                <div className="border-b border-primary-container/10 px-4 py-3">
+                                <div className="border-b border-line px-4 py-3">
                                     <AddSharedSubjectsForm project={project} />
                                 </div>
                             )}
 
-                            <div className="divide-y divide-primary-container/10">
+                            <div className="divide-y divide-line">
                                 {project.groups.length === 0 ? (
                                     <p className="px-4 py-6 text-sm text-on-surface/50">
                                         {project.subject_mode === 'per_group'

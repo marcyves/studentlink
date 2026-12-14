@@ -68,7 +68,7 @@ export default function ProfessorAccessForm() {
                     value={data.message}
                     onChange={(e) => setData('message', e.target.value)}
                     rows={3}
-                    className="mt-1 block w-full rounded-studentlink border-gray-300 shadow-sm focus:border-primary-container focus:ring-primary-container"
+                    className="mt-1 block w-full rounded-studentlink border-line shadow-sm focus:border-cyan focus:ring-cyan"
                 />
                 <InputError message={errors.message} className="mt-2" />
             </div>

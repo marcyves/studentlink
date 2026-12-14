@@ -23,7 +23,7 @@ export default function ThemeToggle() {
             onClick={toggle}
             title={dark ? t('Mode clair') : t('Mode sombre')}
             aria-label={dark ? t('Mode clair') : t('Mode sombre')}
-            className="inline-flex h-9 w-9 items-center justify-center rounded-studentlink border border-primary-container/20 bg-card text-on-surface transition hover:bg-surface-container"
+            className="inline-flex h-9 w-9 items-center justify-center border border-line bg-card text-on-surface transition hover:bg-surface-container"
         >
             <Icon name={dark ? 'light_mode' : 'dark_mode'} className="text-xl" />
         </button>

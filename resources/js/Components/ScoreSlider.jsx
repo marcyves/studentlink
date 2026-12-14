@@ -10,7 +10,7 @@ export default function ScoreSlider({ id, label, hint, max, value, onChange, dis
                         <p className="text-xs text-on-surface/60">{hint}</p>
                     )}
                 </div>
-                <span className="text-lg font-bold text-secondary">{value}/{max}</span>
+                <span className="font-display text-2xl leading-none text-on-surface">{value}/{max}</span>
             </div>
             <input
                 id={id}

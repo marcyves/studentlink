@@ -128,7 +128,7 @@ export default function Register({ registrationHint }) {
                     {t('Enseignant ?')}{' '}
                     <Link
                         href="/#professor-access"
-                        className="text-primary-container underline"
+                        className="font-semibold text-on-surface underline decoration-rose underline-offset-2"
                     >
                         {t('Demandez un accès')}
                     </Link>

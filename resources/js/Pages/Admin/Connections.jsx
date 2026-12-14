@@ -29,7 +29,7 @@ function AccessChart({ success, blocked }) {
 
     return (
         <section
-            className="mb-8 rounded-studentlink border border-primary-container/15 bg-card p-5"
+            className="mb-8 rounded-studentlink border border-line bg-card p-5"
             aria-label={t('Comparaison des accès réussis et bloqués')}
         >
             <h2 className="text-lg font-semibold text-on-surface">
@@ -75,7 +75,7 @@ function Pager({ page }) {
                 {page.prev_page_url && (
                     <Link
                         href={page.prev_page_url}
-                        className="font-medium text-primary-container hover:underline"
+                        className="font-medium text-primary underline decoration-rose/60 underline-offset-2 hover:decoration-rose"
                         preserveScroll
                     >
                         {t('Page précédente')}
@@ -84,7 +84,7 @@ function Pager({ page }) {
                 {page.next_page_url && (
                     <Link
                         href={page.next_page_url}
-                        className="font-medium text-primary-container hover:underline"
+                        className="font-medium text-primary underline decoration-rose/60 underline-offset-2 hover:decoration-rose"
                         preserveScroll
                     >
                         {t('Page suivante')}
@@ -105,9 +105,9 @@ export default function Connections({ attempts, chart }) {
             <p className="mb-6">
                 <Link
                     href={route('admin.dashboard')}
-                    className="inline-flex items-center gap-1 text-sm font-medium text-primary-container hover:underline"
+                    className="inline-flex items-center gap-1 text-sm font-medium text-primary underline decoration-rose/60 underline-offset-2 hover:decoration-rose"
                 >
-                    <Icon name="arrow_back" className="text-base" />
+                    <Icon name="arrow_back" className="text-base text-rose" />
                     {t("Retour à l'administration")}
                 </Link>
             </p>
@@ -124,13 +124,13 @@ export default function Connections({ attempts, chart }) {
                 </h2>
 
                 {attempts.data.length === 0 ? (
-                    <p className="rounded-studentlink border border-dashed border-primary-container/20 p-8 text-center text-sm text-on-surface/60">
+                    <p className="rounded-studentlink border border-dashed border-line p-8 text-center text-sm text-on-surface/60">
                         {t('Aucune connexion enregistrée.')}
                     </p>
                 ) : (
-                    <div className="overflow-x-auto rounded-studentlink border border-primary-container/15 bg-card">
+                    <div className="overflow-x-auto rounded-studentlink border border-line bg-card">
                         <table className="min-w-full text-left text-sm">
-                            <thead className="border-b border-primary-container/10 text-xs uppercase tracking-wide text-on-surface/50">
+                            <thead className="border-b border-line text-xs uppercase tracking-wide text-on-surface/50">
                                 <tr>
                                     <th className="px-4 py-3 font-semibold">{t('Date et heure')}</th>
                                     <th className="px-4 py-3 font-semibold">{t('Identifiant')}</th>
@@ -139,7 +139,7 @@ export default function Connections({ attempts, chart }) {
                                     <th className="px-4 py-3 font-semibold">{t('Résultat')}</th>
                                 </tr>
                             </thead>
-                            <tbody className="divide-y divide-primary-container/10">
+                            <tbody className="divide-y divide-line">
                                 {attempts.data.map((row) => (
                                     <tr key={row.id}>
                                         <td className="whitespace-nowrap px-4 py-3 text-on-surface">

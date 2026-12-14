@@ -20,7 +20,7 @@ function statusClass(status) {
 function AccessRequestCard({ request }) {
     const t = useT();
     return (
-        <li className="rounded-studentlink border border-primary-container/15 bg-card p-4">
+        <li className="rounded-studentlink border border-line bg-card p-4">
             <div className="flex flex-wrap items-start justify-between gap-2">
                 <div>
                     <p className="font-semibold text-on-surface">{request.name}</p>
@@ -77,7 +77,7 @@ function ProfessorCard({ professor }) {
     const [open, setOpen] = useState(false);
 
     return (
-        <li className="rounded-studentlink border border-primary-container/15 bg-card">
+        <li className="rounded-studentlink border border-line bg-card">
             <button
                 type="button"
                 onClick={() => setOpen(!open)}
@@ -102,7 +102,7 @@ function ProfessorCard({ professor }) {
             </button>
 
             {open && (
-                <div className="border-t border-primary-container/10 px-4 pb-4">
+                <div className="border-t border-line px-4 pb-4">
                     {professor.courses.length > 0 && (
                         <div className="mt-3">
                             <h4 className="text-xs font-semibold uppercase tracking-wide text-secondary">
@@ -140,7 +140,7 @@ function ProfessorCard({ professor }) {
                             <h4 className="text-xs font-semibold uppercase tracking-wide text-secondary">
                                 {t('Étudiants')}
                             </h4>
-                            <ul className="mt-2 divide-y divide-primary-container/10 rounded-studentlink border border-primary-container/10">
+                            <ul className="mt-2 divide-y divide-line rounded-studentlink border border-line">
                                 {professor.students.map((student) => (
                                     <li
                                         key={`${student.id}-${student.course}`}
@@ -183,14 +183,14 @@ export default function Dashboard({
             <div className="mb-6 flex items-center justify-end gap-2">
                 <Link
                     href={route('admin.connections.index')}
-                    className="inline-flex items-center gap-2 rounded-studentlink border border-primary-container/25 bg-card px-3 py-2 text-sm font-medium text-primary-container transition hover:bg-surface-container/40"
+                    className="sl-btn-secondary"
                 >
                     <Icon name="monitoring" className="text-xl" />
                     {t('Connexions')}
                 </Link>
                 <Link
                     href={route('admin.settings.edit')}
-                    className="inline-flex items-center justify-center rounded-studentlink border border-primary-container/25 bg-card p-2.5 text-primary-container transition hover:bg-surface-container/40"
+                    className="inline-flex items-center justify-center border border-on-surface bg-card p-2.5 text-on-surface transition hover:bg-ink hover:text-white"
                     aria-label={t('Paramètres')}
                     title={t('Paramètres')}
                 >
@@ -209,7 +209,7 @@ export default function Dashboard({
                 </p>
 
                 {accessRequests.length === 0 ? (
-                    <p className="rounded-studentlink border border-dashed border-primary-container/20 p-8 text-center text-sm text-on-surface/60">
+                    <p className="rounded-studentlink border border-dashed border-line p-8 text-center text-sm text-on-surface/60">
                         {t('Aucune demande pour le moment.')}
                     </p>
                 ) : (
@@ -230,7 +230,7 @@ export default function Dashboard({
                 </h2>
 
                 {professors.length === 0 ? (
-                    <p className="rounded-studentlink border border-dashed border-primary-container/20 p-8 text-center text-sm text-on-surface/60">
+                    <p className="rounded-studentlink border border-dashed border-line p-8 text-center text-sm text-on-surface/60">
                         {t('Aucun professeur inscrit.')}
                     </p>
                 ) : (

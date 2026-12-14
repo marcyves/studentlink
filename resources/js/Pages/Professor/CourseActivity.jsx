@@ -23,7 +23,7 @@ function Pager({ page }) {
                 {page.prev_page_url && (
                     <Link
                         href={page.prev_page_url}
-                        className="font-medium text-primary-container hover:underline"
+                        className="font-medium text-primary underline decoration-rose/60 underline-offset-2 hover:decoration-rose"
                         preserveScroll
                     >
                         {t('Page précédente')}
@@ -32,7 +32,7 @@ function Pager({ page }) {
                 {page.next_page_url && (
                     <Link
                         href={page.next_page_url}
-                        className="font-medium text-primary-container hover:underline"
+                        className="font-medium text-primary underline decoration-rose/60 underline-offset-2 hover:decoration-rose"
                         preserveScroll
                     >
                         {t('Page suivante')}
@@ -53,9 +53,9 @@ export default function CourseActivity({ course, students, activities }) {
             <p className="mb-4">
                 <Link
                     href={route('dashboard')}
-                    className="inline-flex items-center gap-1 text-sm font-medium text-primary-container hover:underline"
+                    className="inline-flex items-center gap-1 text-sm font-medium text-primary underline decoration-rose/60 underline-offset-2 hover:decoration-rose"
                 >
-                    <Icon name="arrow_back" className="text-base" />
+                    <Icon name="arrow_back" className="text-base text-rose" />
                     {t('Retour aux cours')}
                 </Link>
             </p>
@@ -73,20 +73,20 @@ export default function CourseActivity({ course, students, activities }) {
                 </h3>
 
                 {students.length === 0 ? (
-                    <p className="rounded-studentlink border border-dashed border-primary-container/20 p-8 text-center text-sm text-on-surface/60">
+                    <p className="rounded-studentlink border border-dashed border-line p-8 text-center text-sm text-on-surface/60">
                         {t('Aucun étudiant inscrit à ce cours.')}
                     </p>
                 ) : (
-                    <div className="overflow-x-auto rounded-studentlink border border-primary-container/15 bg-card">
+                    <div className="overflow-x-auto rounded-studentlink border border-line bg-card">
                         <table className="min-w-full text-left text-sm">
-                            <thead className="border-b border-primary-container/10 text-xs uppercase tracking-wide text-on-surface/50">
+                            <thead className="border-b border-line text-xs uppercase tracking-wide text-on-surface/50">
                                 <tr>
                                     <th className="px-4 py-3 font-semibold">{t('Étudiant')}</th>
                                     <th className="px-4 py-3 font-semibold">{t('Statut de connexion')}</th>
                                     <th className="px-4 py-3 font-semibold">{t('Dernière connexion')}</th>
                                 </tr>
                             </thead>
-                            <tbody className="divide-y divide-primary-container/10">
+                            <tbody className="divide-y divide-line">
                                 {students.map((student) => (
                                     <tr key={student.id}>
                                         <td className="px-4 py-3">
@@ -123,20 +123,20 @@ export default function CourseActivity({ course, students, activities }) {
                 </h3>
 
                 {activities.data.length === 0 ? (
-                    <p className="rounded-studentlink border border-dashed border-primary-container/20 p-8 text-center text-sm text-on-surface/60">
+                    <p className="rounded-studentlink border border-dashed border-line p-8 text-center text-sm text-on-surface/60">
                         {t('Aucune activité enregistrée.')}
                     </p>
                 ) : (
-                    <div className="overflow-x-auto rounded-studentlink border border-primary-container/15 bg-card">
+                    <div className="overflow-x-auto rounded-studentlink border border-line bg-card">
                         <table className="min-w-full text-left text-sm">
-                            <thead className="border-b border-primary-container/10 text-xs uppercase tracking-wide text-on-surface/50">
+                            <thead className="border-b border-line text-xs uppercase tracking-wide text-on-surface/50">
                                 <tr>
                                     <th className="px-4 py-3 font-semibold">{t('Date et heure')}</th>
                                     <th className="px-4 py-3 font-semibold">{t('Étudiant')}</th>
                                     <th className="px-4 py-3 font-semibold">{t('Action')}</th>
                                 </tr>
                             </thead>
-                            <tbody className="divide-y divide-primary-container/10">
+                            <tbody className="divide-y divide-line">
                                 {activities.data.map((row) => (
                                     <tr key={row.id}>
                                         <td className="whitespace-nowrap px-4 py-3 text-on-surface">

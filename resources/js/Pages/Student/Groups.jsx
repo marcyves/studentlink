@@ -69,7 +69,7 @@ function CreateGroupForm({ projects }) {
             <select
                 value={data.project_id}
                 onChange={(e) => setData('project_id', e.target.value)}
-                className="w-full rounded-studentlink border-gray-300 shadow-sm focus:border-primary-container focus:ring-primary-container"
+                className="w-full rounded-studentlink border-line shadow-sm focus:border-cyan focus:ring-cyan"
             >
                 {projects.map((p) => (
                     <option key={p.id} value={p.id}>
@@ -144,7 +144,7 @@ function JoinProfessorProject({ project }) {
                     <select
                         value={data.group_id}
                         onChange={(e) => setData('group_id', e.target.value)}
-                        className="w-full rounded-studentlink border-gray-300 shadow-sm focus:border-primary-container focus:ring-primary-container"
+                        className="w-full rounded-studentlink border-line shadow-sm focus:border-cyan focus:ring-cyan"
                     >
                         {project.groups.map((group) => (
                             <option key={group.id} value={group.id}>
@@ -222,7 +222,7 @@ export default function Groups({
             )}
 
             {showCreateOrJoinGroup && (
-                <section className="space-y-4 rounded-studentlink border border-primary-container/20 bg-card p-4">
+                <section className="space-y-4 rounded-studentlink border border-line bg-card p-4">
                     <h2 className="text-sm font-semibold uppercase tracking-wide text-on-surface/50">
                         {t('Créer ou rejoindre un groupe')}
                     </h2>
@@ -233,7 +233,7 @@ export default function Groups({
             )}
 
             {!showJoinCourse && !showCreateOrJoinGroup && (
-                <p className="rounded-studentlink border border-dashed border-outline-variant/50 p-6 text-center text-sm text-on-surface/60">
+                <p className="rounded-studentlink border border-dashed border-line p-6 text-center text-sm text-on-surface/60">
                     {t("Aucun projet n'attend de groupe.")}
                 </p>
             )}

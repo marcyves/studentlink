@@ -10,7 +10,7 @@ export default function Index({ groups }) {
             <Head title={t('Chat')} />
 
             {groups.length === 0 ? (
-                <p className="rounded-studentlink border border-dashed border-outline-variant/50 p-6 text-center text-sm text-on-surface/60">
+                <p className="rounded-studentlink border border-dashed border-line p-6 text-center text-sm text-on-surface/60">
                     {t('Rejoignez un groupe pour accéder au chat.')}
                 </p>
             ) : (
@@ -19,9 +19,9 @@ export default function Index({ groups }) {
                         <li key={group.id}>
                             <Link
                                 href={route('student.chat.show', group.id)}
-                                className="flex items-center gap-3 rounded-studentlink border border-primary-container/20 bg-card p-4 transition hover:border-secondary/40"
+                                className="flex items-center gap-3 rounded-studentlink border border-line bg-card p-4 transition hover:border-rose"
                             >
-                                <div className="flex h-10 w-10 items-center justify-center rounded-full bg-secondary/10 text-secondary">
+                                <div className="flex h-10 w-10 items-center justify-center bg-cyan text-ink">
                                     <Icon name="forum" />
                                 </div>
                                 <div className="min-w-0 flex-1">

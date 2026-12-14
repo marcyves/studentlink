@@ -79,7 +79,7 @@ export default function UpdateProfileInformation({
                                 href={route('verification.send')}
                                 method="post"
                                 as="button"
-                                className="rounded-md text-sm text-gray-600 underline hover:text-gray-900 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2"
+                                className="text-sm font-medium text-on-surface/70 underline decoration-rose underline-offset-2 hover:text-on-surface focus:outline-none focus:ring-2 focus:ring-rose focus:ring-offset-2 focus:ring-offset-surface"
                             >
                                 {t('Cliquez ici pour renvoyer l’e-mail de vérification.')}
                             </Link>
