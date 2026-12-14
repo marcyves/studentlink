@@ -4,6 +4,7 @@ import Icon from '@/Components/Icon';
 import InputError from '@/Components/InputError';
 import InputLabel from '@/Components/InputLabel';
 import PrimaryButton from '@/Components/PrimaryButton';
+import SecondaryButton from '@/Components/SecondaryButton';
 import TextInput from '@/Components/TextInput';
 import StudentLayout from '@/Layouts/StudentLayout';
 import { useT } from '@/i18n';
@@ -96,11 +97,7 @@ const deliverableHints = {
     youtube: "Collez l'URL d'une vidéo YouTube.",
 };
 
-function submitLabel(type, submitted, t) {
-    if (submitted && type !== 'none') {
-        return t('Remplacer le livrable');
-    }
-
+function submitLabel(type, t) {
     return t({
         none: 'Marquer comme rendu',
         file: 'Déposer le fichier',
@@ -178,9 +175,64 @@ function GroupSubmissionForm({ group }) {
                 </div>
             )}
 
-            <PrimaryButton disabled={processing}>
-                {submitLabel(type, submitted, t)}
-            </PrimaryButton>
+            <PrimaryButton disabled={processing}>{submitLabel(type, t)}</PrimaryButton>
+        </form>
+    );
+}
+
+function DeliverableChangeRequest({ group }) {
+    const t = useT();
+    const count = group.change_requests_count ?? 0;
+    const total = group.change_requests_required ?? 0;
+
+    if (group.is_poster && total === 0) {
+        return (
+            <p className="mt-3 text-xs text-on-surface/60">
+                {t('Vous êtes seul dans le groupe : ce livrable ne peut pas être annulé.')}
+            </p>
+        );
+    }
+
+    if (group.is_poster) {
+        return (
+            <p className="mt-3 text-xs text-on-surface/60">
+                {t(
+                    "Vous avez déposé le livrable. Les autres membres (:count/:total) doivent tous demander un changement pour l'archiver.",
+                    { count, total },
+                )}
+            </p>
+        );
+    }
+
+    if (group.change_requested) {
+        return (
+            <p className="mt-3 text-xs text-on-surface/60">
+                {t('Vous avez demandé un changement (:count/:total).', { count, total })}
+            </p>
+        );
+    }
+
+    if (!group.can_request_change) {
+        return null;
+    }
+
+    return (
+        <form
+            onSubmit={(e) => {
+                e.preventDefault();
+                router.post(route('student.groups.submission.change-request', group.id), {}, {
+                    preserveScroll: true,
+                });
+            }}
+            className="mt-4 space-y-2 border-t border-primary-container/10 pt-3"
+        >
+            <p className="text-xs text-on-surface/60">
+                {t(
+                    "Livrable déposé par :name. Une demande de tous les autres membres l'archive et permet d'en déposer un nouveau.",
+                    { name: group.poster_name || t('un membre') },
+                )}
+            </p>
+            <SecondaryButton type="submit">{t('Demander un changement')}</SecondaryButton>
         </form>
     );
 }
@@ -385,19 +437,7 @@ export default function Dashboard({
                             {group.can_submit ? (
                                 <GroupSubmissionForm group={group} />
                             ) : (
-                                group.project.deliverable_type !== 'none' && (
-                                    <p className="mt-3 text-xs text-on-surface/60">
-                                        {group.deliverable?.submitted
-                                            ? t(
-                                                'Le livrable est déposé. Seul :name peut le remplacer.',
-                                                { name: group.creator_name },
-                                            )
-                                            : t(
-                                                'Un livrable est attendu. Seul :name peut le déposer.',
-                                                { name: group.creator_name },
-                                            )}
-                                    </p>
-                                )
+                                <DeliverableChangeRequest group={group} />
                             )}
                         </article>
                     ))

@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Course;
 use App\Models\Project;
 use App\Models\Submission;
+use App\Models\SubmissionArchive;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -143,7 +144,13 @@ class ProjectController extends Controller
         $paths = Submission::query()
             ->whereHas('group', fn ($query) => $query->where('project_id', $project->id))
             ->whereNotNull('file_path')
-            ->pluck('file_path');
+            ->pluck('file_path')
+            ->merge(
+                SubmissionArchive::query()
+                    ->whereHas('group', fn ($query) => $query->where('project_id', $project->id))
+                    ->whereNotNull('file_path')
+                    ->pluck('file_path'),
+            );
 
         foreach ($paths as $path) {
             Storage::disk('public')->delete($path);
