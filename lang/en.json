@@ -91,6 +91,7 @@
     ":count membre": ":count member",
     "Code : :code": "Code: :code",
     "Aucun groupe pour l'instant.": "No group yet.",
+    "Aucun projet n'attend de groupe.": "No project is waiting for a group.",
     "Aucun contenu n'est demandé. Confirmez simplement le rendu.": "No content is required. Just confirm the submission.",
     "Déposez un fichier (10 Mo maximum).": "Upload a file (10 MB maximum).",
     "Indiquez l'adresse du livrable.": "Enter the deliverable address.",

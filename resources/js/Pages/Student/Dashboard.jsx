@@ -1,6 +1,5 @@
 import DeliverablePreview from '@/Components/DeliverablePreview';
 import FlashMessage from '@/Components/FlashMessage';
-import Icon from '@/Components/Icon';
 import InputError from '@/Components/InputError';
 import InputLabel from '@/Components/InputLabel';
 import PrimaryButton from '@/Components/PrimaryButton';
@@ -9,84 +8,6 @@ import TextInput from '@/Components/TextInput';
 import StudentLayout from '@/Layouts/StudentLayout';
 import { useT } from '@/i18n';
 import { Head, Link, router, useForm } from '@inertiajs/react';
-
-function JoinCourseForm() {
-    const t = useT();
-    const { data, setData, post, processing, reset, errors } = useForm({
-        join_code: '',
-    });
-
-    return (
-        <form
-            onSubmit={(e) => {
-                e.preventDefault();
-                post(route('student.courses.join'), {
-                    onSuccess: () => reset('join_code'),
-                });
-            }}
-            className="space-y-2"
-        >
-            <div className="flex gap-2">
-                <TextInput
-                    value={data.join_code}
-                    onChange={(e) => setData('join_code', e.target.value)}
-                    placeholder={t('Code cours')}
-                    className="flex-1"
-                />
-                <PrimaryButton disabled={processing}>{t('Rejoindre')}</PrimaryButton>
-            </div>
-            <InputError message={errors.join_code} />
-        </form>
-    );
-}
-
-function CreateGroupForm({ projects }) {
-    const t = useT();
-    const { data, setData, post, processing, reset, errors } = useForm({
-        project_id: projects[0]?.id ?? '',
-        name: '',
-    });
-
-    if (!projects.length) {
-        return null;
-    }
-
-    return (
-        <form
-            onSubmit={(e) => {
-                e.preventDefault();
-                post(route('student.groups.store'), {
-                    onSuccess: () => reset('name'),
-                });
-            }}
-            className="space-y-3"
-        >
-            <p className="flex items-center gap-2 text-sm font-medium text-on-surface">
-                <Icon name="group_add" className="text-primary-container" />
-                {t('Créer un groupe')}
-            </p>
-            <select
-                value={data.project_id}
-                onChange={(e) => setData('project_id', e.target.value)}
-                className="w-full rounded-studentlink border-gray-300 shadow-sm focus:border-primary-container focus:ring-primary-container"
-            >
-                {projects.map((p) => (
-                    <option key={p.id} value={p.id}>
-                        {p.course ? `${p.course} — ${p.title}` : p.title}
-                    </option>
-                ))}
-            </select>
-            <TextInput
-                value={data.name}
-                onChange={(e) => setData('name', e.target.value)}
-                placeholder={t('Nom du groupe')}
-                required
-            />
-            {errors.name && <p className="text-sm text-red-600">{errors.name}</p>}
-            <PrimaryButton disabled={processing}>{t('Créer')}</PrimaryButton>
-        </form>
-    );
-}
 
 const deliverableHints = {
     none: "Aucun contenu n'est demandé. Confirmez simplement le rendu.",
@@ -237,125 +158,13 @@ function DeliverableChangeRequest({ group }) {
     );
 }
 
-function JoinGroupForm() {
-    const t = useT();
-    const { data, setData, post, processing, reset, errors } = useForm({
-        invite_code: '',
-    });
-
-    return (
-        <form
-            onSubmit={(e) => {
-                e.preventDefault();
-                post(route('student.groups.join'), {
-                    onSuccess: () => reset('invite_code'),
-                });
-            }}
-            className="space-y-2"
-        >
-            <div className="flex gap-2">
-                <TextInput
-                    value={data.invite_code}
-                    onChange={(e) => setData('invite_code', e.target.value)}
-                    placeholder={t('Code groupe')}
-                    className="flex-1"
-                />
-                <PrimaryButton disabled={processing}>{t('Rejoindre')}</PrimaryButton>
-            </div>
-            <InputError message={errors.invite_code} />
-        </form>
-    );
-}
-
-export default function Dashboard({
-    groups,
-    enrolledCourses,
-    openProjects,
-    showJoinCourse,
-    showCreateOrJoinGroup,
-    stats,
-}) {
+export default function Dashboard({ groups, stats }) {
     const t = useT();
 
     return (
         <StudentLayout title={t('Tableau de bord')}>
             <Head title={t('Tableau de bord')} />
             <FlashMessage />
-
-            <div className="mb-6 grid grid-cols-2 gap-3">
-                <div className="rounded-studentlink border border-primary-container/20 bg-card p-4">
-                    <p className="text-2xl font-bold text-primary-container">
-                        {stats.groups}
-                    </p>
-                    <p className="text-xs text-on-surface/60">{t('Mes groupes')}</p>
-                </div>
-                <div className="rounded-studentlink border border-secondary/20 bg-card p-4">
-                    <p className="text-2xl font-bold text-secondary">
-                        {stats.pendingEvaluations}
-                    </p>
-                    <p className="text-xs text-on-surface/60">{t('Évaluations à faire')}</p>
-                </div>
-            </div>
-
-            {showJoinCourse && (
-                <section className="mb-6 space-y-3">
-                    <h2 className="text-sm font-semibold uppercase tracking-wide text-on-surface/50">
-                        {t('Rejoindre un cours')}
-                    </h2>
-                    <JoinCourseForm />
-                    <p className="text-xs text-on-surface/50">
-                        {t('Démo : code')} <strong>JOIN2026</strong>
-                    </p>
-                </section>
-            )}
-
-            {enrolledCourses.length > 0 && (
-                <section className="mb-6 space-y-3">
-                    <h2 className="text-sm font-semibold uppercase tracking-wide text-on-surface/50">
-                        {t('Mes cours')}
-                    </h2>
-                    {enrolledCourses.map((course) => (
-                        <article
-                            key={course.id}
-                            className="rounded-studentlink border border-primary-container/20 bg-card p-4"
-                        >
-                            <h3 className="font-semibold text-on-surface">{course.title}</h3>
-                            {course.code && (
-                                <p className="text-sm text-on-surface/60">{course.code}</p>
-                            )}
-                            {course.projects.length > 0 && (
-                                <ul className="mt-3 space-y-1 text-sm text-on-surface/80">
-                                    {course.projects.map((project) => (
-                                        <li key={project.id}>
-                                            <span className="font-medium">{project.title}</span>
-                                            {' · '}
-                                            {t('Livrable : :label', {
-                                                label: project.deliverable_label,
-                                            })}
-                                            {project.group_name && (
-                                                <>
-                                                    {' · '}
-                                                    {project.submission_label ?? '—'}
-                                                </>
-                                            )}
-                                        </li>
-                                    ))}
-                                </ul>
-                            )}
-                        </article>
-                    ))}
-                </section>
-            )}
-
-            {showCreateOrJoinGroup && (
-                <section className="mb-6 space-y-4 rounded-studentlink border border-primary-container/20 bg-card p-4">
-                    <h2 className="text-sm font-semibold uppercase tracking-wide text-on-surface/50">
-                        {t('Créer ou rejoindre un groupe')}
-                    </h2>
-                    <CreateGroupForm projects={openProjects} />
-                    <JoinGroupForm />
-                </section>
-            )}
 
             <section className="space-y-3">
                 <div className="flex items-center justify-between">

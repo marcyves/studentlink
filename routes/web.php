@@ -40,6 +40,7 @@ Route::get('/dashboard', DashboardController::class)
 
 Route::middleware(['auth', 'verified', 'student'])->prefix('student')->name('student.')->group(function () {
     Route::post('/courses/join', [StudentDashboardController::class, 'joinCourse'])->name('courses.join');
+    Route::get('/groups', [StudentDashboardController::class, 'groups'])->name('groups.index');
     Route::post('/groups', [StudentDashboardController::class, 'storeGroup'])->name('groups.store');
     Route::post('/groups/join', [StudentDashboardController::class, 'joinGroup'])->name('groups.join');
     Route::post('/groups/{group}/leave', [StudentDashboardController::class, 'leaveGroup'])->name('groups.leave');
