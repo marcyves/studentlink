@@ -5,7 +5,6 @@ namespace App\Http\Controllers\Student;
 use App\Enums\CourseActivityAction;
 use App\Enums\DeliverableType;
 use App\Enums\PeerEvaluationStatus;
-use App\Enums\SubmissionStatus;
 use App\Http\Controllers\Controller;
 use App\Models\Course;
 use App\Models\Group;
@@ -34,72 +33,24 @@ class DashboardController extends Controller
     public function index(): Response
     {
         $user = auth()->user();
-
-        $groups = $user->groups()
-            ->with([
-                'project.course',
-                'members',
-                'submission',
-                'creator',
-            ])
-            ->get();
-
-        $projectIdsWithGroup = $groups->pluck('project_id');
-
-        $this->enrollInGroupCourses($user, $groups);
-
-        $courses = $user->courses()
-            ->with(['projects' => fn ($q) => $q->orderBy('ends_at')])
-            ->orderBy('title')
-            ->get();
-
-        $openProjects = $courses
-            ->flatMap(function (Course $course) use ($projectIdsWithGroup) {
-                return $course->projects
-                    ->reject(fn (Project $project) => $projectIdsWithGroup->contains($project->id))
-                    ->map(fn (Project $project) => [
-                        'id' => $project->id,
-                        'title' => $project->title,
-                        'course' => $course->title,
-                        'ends_at' => $project->ends_at?->toIso8601String(),
-                    ]);
-            })
-            ->values();
-
-        $groupsByProject = $groups->keyBy('project_id');
-
-        $enrolledCourses = $courses->map(fn (Course $course) => [
-            'id' => $course->id,
-            'title' => $course->title,
-            'code' => $course->code,
-            'projects' => $course->projects->map(function (Project $project) use ($groupsByProject) {
-                $group = $groupsByProject->get($project->id);
-
-                return [
-                    'id' => $project->id,
-                    'title' => $project->title,
-                    'ends_at' => $project->ends_at?->toIso8601String(),
-                    'deliverable_label' => ($project->deliverable_type ?? DeliverableType::None)->label(),
-                    'group_name' => $group?->name,
-                    'submission_label' => $group?->submission?->status->label(),
-                    'submitted' => $group?->submission?->status === SubmissionStatus::Submitted,
-                ];
-            })->values(),
-        ])->values();
+        $groups = $this->studentGroups($user);
 
         return Inertia::render('Student/Dashboard', [
             'groups' => $groups->map(fn (Group $group) => $this->formatGroup($group, $user))->values(),
-            'enrolledCourses' => $enrolledCourses,
+            'stats' => $this->studentStats($user, $groups),
+        ]);
+    }
+
+    public function groups(): Response
+    {
+        $user = auth()->user();
+        $groups = $this->studentGroups($user);
+        $openProjects = $this->openProjects($user, $groups);
+
+        return Inertia::render('Student/Groups', [
             'openProjects' => $openProjects,
-            'showJoinCourse' => $enrolledCourses->isEmpty(),
+            'showJoinCourse' => $user->courses()->doesntExist(),
             'showCreateOrJoinGroup' => $openProjects->isNotEmpty(),
-            'stats' => [
-                'groups' => $groups->count(),
-                'pendingEvaluations' => PeerEvaluation::query()
-                    ->where('reviewer_id', $user->id)
-                    ->where('status', PeerEvaluationStatus::Pending)
-                    ->count(),
-            ],
         ]);
     }
 
@@ -228,6 +179,67 @@ class DashboardController extends Controller
         });
 
         return back()->with('success', __('Vous avez quitté « :name ».', ['name' => $group->name]));
+    }
+
+    /**
+     * @return Collection<int, Group>
+     */
+    private function studentGroups(User $user): Collection
+    {
+        $groups = $user->groups()
+            ->with([
+                'project.course',
+                'members',
+                'submission',
+                'creator',
+            ])
+            ->orderBy('groups.name')
+            ->orderBy('groups.id')
+            ->get();
+
+        $this->enrollInGroupCourses($user, $groups);
+
+        return $groups;
+    }
+
+    /**
+     * @param  Collection<int, Group>  $groups
+     * @return Collection<int, array{id: int, title: string, course: string, ends_at: string|null}>
+     */
+    private function openProjects(User $user, Collection $groups): Collection
+    {
+        $projectIdsWithGroup = $groups->pluck('project_id');
+
+        return $user->courses()
+            ->with(['projects' => fn ($q) => $q->orderBy('ends_at')])
+            ->orderBy('title')
+            ->get()
+            ->flatMap(function (Course $course) use ($projectIdsWithGroup) {
+                return $course->projects
+                    ->reject(fn (Project $project) => $projectIdsWithGroup->contains($project->id))
+                    ->map(fn (Project $project) => [
+                        'id' => $project->id,
+                        'title' => $project->title,
+                        'course' => $course->title,
+                        'ends_at' => $project->ends_at?->toIso8601String(),
+                    ]);
+            })
+            ->values();
+    }
+
+    /**
+     * @param  Collection<int, Group>  $groups
+     * @return array{groups: int, pendingEvaluations: int}
+     */
+    private function studentStats(User $user, Collection $groups): array
+    {
+        return [
+            'groups' => $groups->count(),
+            'pendingEvaluations' => PeerEvaluation::query()
+                ->where('reviewer_id', $user->id)
+                ->where('status', PeerEvaluationStatus::Pending)
+                ->count(),
+        ];
     }
 
     /**

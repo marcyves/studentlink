@@ -62,17 +62,17 @@ class StudentDashboardTest extends TestCase
         ]);
     }
 
-    public function test_unknown_course_code_shows_a_dashboard_error(): void
+    public function test_unknown_course_code_shows_an_error_on_the_groups_screen(): void
     {
         $student = User::factory()->create();
 
         $response = $this->actingAs($student)
-            ->from(route('dashboard'))
+            ->from(route('student.groups.index'))
             ->post(route('student.courses.join'), ['join_code' => 'INCONNU']);
 
         $this->assertNotSame(404, $response->status());
         $response
-            ->assertRedirect(route('dashboard'))
+            ->assertRedirect(route('student.groups.index'))
             ->assertSessionHasErrors([
                 'join_code' => 'Aucun cours ne correspond à ce code.',
             ])
@@ -81,7 +81,7 @@ class StudentDashboardTest extends TestCase
         $this->assertFalse($student->courses()->exists());
     }
 
-    public function test_already_enrolled_student_sees_a_dashboard_error(): void
+    public function test_already_enrolled_student_sees_an_error_on_the_groups_screen(): void
     {
         $professor = User::factory()->professor()->create();
         $student = User::factory()->create();
@@ -94,12 +94,12 @@ class StudentDashboardTest extends TestCase
         $student->courses()->attach($course->id);
 
         $response = $this->actingAs($student)
-            ->from(route('dashboard'))
+            ->from(route('student.groups.index'))
             ->post(route('student.courses.join'), ['join_code' => 'abc123']);
 
         $this->assertNotSame(404, $response->status());
         $response
-            ->assertRedirect(route('dashboard'))
+            ->assertRedirect(route('student.groups.index'))
             ->assertSessionHasErrors([
                 'join_code' => 'Vous êtes déjà inscrit à ce cours.',
             ])
@@ -108,17 +108,17 @@ class StudentDashboardTest extends TestCase
         $this->assertSame(1, $student->courses()->where('courses.id', $course->id)->count());
     }
 
-    public function test_unknown_group_code_shows_a_dashboard_error(): void
+    public function test_unknown_group_code_shows_an_error_on_the_groups_screen(): void
     {
         $student = User::factory()->create();
 
         $response = $this->actingAs($student)
-            ->from(route('dashboard'))
+            ->from(route('student.groups.index'))
             ->post(route('student.groups.join'), ['invite_code' => 'NOPES']);
 
         $this->assertNotSame(404, $response->status());
         $response
-            ->assertRedirect(route('dashboard'))
+            ->assertRedirect(route('student.groups.index'))
             ->assertSessionHasErrors([
                 'invite_code' => 'Aucun groupe ne correspond à ce code.',
             ])
@@ -128,7 +128,7 @@ class StudentDashboardTest extends TestCase
         $this->assertFalse($student->courses()->exists());
     }
 
-    public function test_student_already_in_group_sees_a_dashboard_error(): void
+    public function test_student_already_in_group_sees_an_error_on_the_groups_screen(): void
     {
         $professor = User::factory()->professor()->create();
         $student = User::factory()->create();
@@ -151,12 +151,12 @@ class StudentDashboardTest extends TestCase
         $group->members()->attach($student->id, ['is_leader' => true]);
 
         $response = $this->actingAs($student)
-            ->from(route('dashboard'))
+            ->from(route('student.groups.index'))
             ->post(route('student.groups.join'), ['invite_code' => 'alpha1']);
 
         $this->assertNotSame(404, $response->status());
         $response
-            ->assertRedirect(route('dashboard'))
+            ->assertRedirect(route('student.groups.index'))
             ->assertSessionHasErrors([
                 'invite_code' => 'Vous faites déjà partie de ce groupe.',
             ])
@@ -178,10 +178,58 @@ class StudentDashboardTest extends TestCase
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->component('Student/Dashboard')
+                ->has('groups', 0)
+                ->missing('showJoinCourse')
+                ->missing('showCreateOrJoinGroup')
+                ->missing('openProjects')
+                ->missing('enrolledCourses'));
+
+        $this->actingAs($student)
+            ->get(route('student.groups.index'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Student/Groups')
                 ->where('showJoinCourse', true)
                 ->where('showCreateOrJoinGroup', false)
-                ->has('enrolledCourses', 0)
-                ->has('openProjects', 0));
+                ->has('openProjects', 0)
+                ->missing('groups'));
+    }
+
+    public function test_dashboard_lists_groups_while_join_and_create_live_on_the_groups_screen(): void
+    {
+        $professor = User::factory()->professor()->create();
+        $student = User::factory()->create();
+        $course = $this->makeCourse($professor, 'Algèbre', 'ALG-1', 'ALG001');
+        $joined = $course->projects()->create(['title' => 'Devoir 1']);
+        $course->projects()->create(['title' => 'Devoir 2']);
+        $student->courses()->attach($course->id);
+        $this->joinProjectGroup($student, $joined, 'Groupe A');
+
+        $this->actingAs($student)
+            ->get(route('dashboard'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Student/Dashboard')
+                ->has('groups', 1)
+                ->where('groups.0.name', 'Groupe A')
+                ->where('groups.0.project.title', 'Devoir 1')
+                ->where('groups.0.project.course', 'Algèbre')
+                ->missing('openProjects')
+                ->missing('showJoinCourse')
+                ->missing('showCreateOrJoinGroup')
+                ->missing('enrolledCourses'));
+
+        $this->actingAs($student)
+            ->get(route('student.groups.index'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Student/Groups')
+                ->where('showJoinCourse', false)
+                ->where('showCreateOrJoinGroup', true)
+                ->has('openProjects', 1)
+                ->where('openProjects.0.title', 'Devoir 2')
+                ->where('openProjects.0.course', 'Algèbre')
+                ->missing('groups'));
     }
 
     public function test_enrolled_student_sees_the_course_and_the_group_box(): void
@@ -197,10 +245,18 @@ class StudentDashboardTest extends TestCase
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->component('Student/Dashboard')
+                ->has('groups', 0)
+                ->missing('showJoinCourse')
+                ->missing('showCreateOrJoinGroup')
+                ->missing('openProjects'));
+
+        $this->actingAs($student)
+            ->get(route('student.groups.index'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Student/Groups')
                 ->where('showJoinCourse', false)
                 ->where('showCreateOrJoinGroup', true)
-                ->has('enrolledCourses', 1)
-                ->where('enrolledCourses.0.title', 'Algèbre')
                 ->has('openProjects', 1)
                 ->where('openProjects.0.title', 'Devoir 1')
                 ->where('openProjects.0.course', 'Algèbre'));
@@ -220,9 +276,18 @@ class StudentDashboardTest extends TestCase
             ->get(route('dashboard'))
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
+                ->component('Student/Dashboard')
+                ->has('groups', 1)
+                ->where('groups.0.name', 'Groupe A')
+                ->missing('showCreateOrJoinGroup'));
+
+        $this->actingAs($student)
+            ->get(route('student.groups.index'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Student/Groups')
                 ->where('showJoinCourse', false)
                 ->where('showCreateOrJoinGroup', true)
-                ->where('enrolledCourses.0.title', 'Algèbre')
                 ->has('openProjects', 1)
                 ->where('openProjects.0.title', 'Devoir 2'));
 
@@ -232,13 +297,21 @@ class StudentDashboardTest extends TestCase
             ->get(route('dashboard'))
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
+                ->has('groups', 2)
+                ->where('groups.0.name', 'Groupe A')
+                ->where('groups.1.name', 'Groupe B')
+                ->missing('openProjects'));
+
+        $this->actingAs($student)
+            ->get(route('student.groups.index'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
                 ->where('showJoinCourse', false)
                 ->where('showCreateOrJoinGroup', false)
-                ->where('enrolledCourses.0.title', 'Algèbre')
                 ->has('openProjects', 0));
     }
 
-    public function test_student_in_several_courses_sees_each_name_until_every_project_has_a_group(): void
+    public function test_student_in_several_courses_sees_each_group_until_every_project_has_one(): void
     {
         $professor = User::factory()->professor()->create();
         $student = User::factory()->create();
@@ -253,11 +326,19 @@ class StudentDashboardTest extends TestCase
             ->get(route('dashboard'))
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
+                ->component('Student/Dashboard')
+                ->has('groups', 1)
+                ->where('groups.0.name', 'Groupe A')
+                ->where('groups.0.project.course', 'Algèbre')
+                ->missing('enrolledCourses')
+                ->missing('showCreateOrJoinGroup'));
+
+        $this->actingAs($student)
+            ->get(route('student.groups.index'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
                 ->where('showJoinCourse', false)
                 ->where('showCreateOrJoinGroup', true)
-                ->has('enrolledCourses', 2)
-                ->where('enrolledCourses.0.title', 'Algèbre')
-                ->where('enrolledCourses.1.title', 'Histoire')
                 ->has('openProjects', 1)
                 ->where('openProjects.0.title', 'Exposé')
                 ->where('openProjects.0.course', 'Histoire'));
@@ -268,11 +349,17 @@ class StudentDashboardTest extends TestCase
             ->get(route('dashboard'))
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
+                ->has('groups', 2)
+                ->where('groups.0.project.course', 'Algèbre')
+                ->where('groups.1.project.course', 'Histoire')
+                ->missing('openProjects'));
+
+        $this->actingAs($student)
+            ->get(route('student.groups.index'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
                 ->where('showJoinCourse', false)
                 ->where('showCreateOrJoinGroup', false)
-                ->has('enrolledCourses', 2)
-                ->where('enrolledCourses.0.title', 'Algèbre')
-                ->where('enrolledCourses.1.title', 'Histoire')
                 ->has('openProjects', 0));
     }
 
@@ -304,16 +391,16 @@ class StudentDashboardTest extends TestCase
             ->get(route('dashboard'))
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
-                ->where('showJoinCourse', false)
-                ->has('enrolledCourses', 1)
-                ->where('enrolledCourses.0.title', "Systèmes d'information")
-                ->where('enrolledCourses.0.projects.0.title', 'Étude de cas')
-                ->where('enrolledCourses.0.projects.0.group_name', 'Groupe Test')
-                ->where('enrolledCourses.0.projects.0.submitted', false)
-                ->where('enrolledCourses.0.projects.0.submission_label', 'En cours')
+                ->component('Student/Dashboard')
+                ->missing('showJoinCourse')
+                ->missing('enrolledCourses')
+                ->has('groups', 1)
+                ->where('groups.0.name', 'Groupe Test')
+                ->where('groups.0.project.title', 'Étude de cas')
+                ->where('groups.0.project.course', "Systèmes d'information")
+                ->where('groups.0.submission.label', 'En cours')
                 ->where('groups.0.can_submit', false)
                 ->where('groups.0.creator_name', 'Léa')
-                ->where('groups.0.project.course', "Systèmes d'information")
                 ->where('groups.0.deliverable.submitted', false)
                 ->where('groups.0.deliverable.message', $pending));
 
@@ -323,10 +410,9 @@ class StudentDashboardTest extends TestCase
             ->get(route('dashboard'))
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
-                ->where('enrolledCourses.0.title', "Systèmes d'information")
-                ->where('enrolledCourses.0.projects.0.title', 'Étude de cas')
-                ->where('enrolledCourses.0.projects.0.submitted', false)
-                ->where('enrolledCourses.0.projects.0.submission_label', 'En cours')
+                ->where('groups.0.project.course', "Systèmes d'information")
+                ->where('groups.0.project.title', 'Étude de cas')
+                ->where('groups.0.submission.label', 'En cours')
                 ->where('groups.0.can_submit', true)
                 ->where('groups.0.deliverable.message', $pending));
 
@@ -339,8 +425,7 @@ class StudentDashboardTest extends TestCase
             ->get(route('dashboard'))
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
-                ->where('enrolledCourses.0.projects.0.submitted', true)
-                ->where('enrolledCourses.0.projects.0.submission_label', 'Rendu')
+                ->where('groups.0.submission.label', 'Rendu')
                 ->where('groups.0.can_submit', false)
                 ->where('groups.0.deliverable.submitted', true)
                 ->where('groups.0.deliverable.link', 'https://example.com/livrable')
@@ -350,8 +435,7 @@ class StudentDashboardTest extends TestCase
             ->get(route('dashboard'))
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
-                ->where('enrolledCourses.0.projects.0.submitted', true)
-                ->where('enrolledCourses.0.projects.0.submission_label', 'Rendu')
+                ->where('groups.0.submission.label', 'Rendu')
                 ->where('groups.0.can_submit', true)
                 ->where('groups.0.deliverable.link', 'https://example.com/livrable'));
     }
@@ -367,9 +451,19 @@ class StudentDashboardTest extends TestCase
             ->get(route('dashboard'))
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
+                ->component('Student/Dashboard')
+                ->has('groups', 0)
+                ->missing('showJoinCourse')
+                ->missing('showCreateOrJoinGroup')
+                ->missing('openProjects'));
+
+        $this->actingAs($student)
+            ->get(route('student.groups.index'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Student/Groups')
                 ->where('showJoinCourse', false)
                 ->where('showCreateOrJoinGroup', false)
-                ->where('enrolledCourses.0.title', 'Philosophie')
                 ->has('openProjects', 0));
     }
 
@@ -380,10 +474,14 @@ class StudentDashboardTest extends TestCase
 
             $this->assertIsArray($translations);
             $this->assertArrayHasKey('Créer ou rejoindre un groupe', $translations);
+            $this->assertArrayHasKey('Groupes', $translations);
+            $this->assertArrayHasKey("Aucun projet n'attend de groupe.", $translations);
             $this->assertArrayHasKey('Mes cours', $translations);
             $this->assertArrayHasKey('Un livrable est attendu. Seul :name peut le déposer.', $translations);
             $this->assertArrayHasKey('Le livrable est déposé. Seul :name peut le remplacer.', $translations);
             $this->assertNotSame('', $translations['Créer ou rejoindre un groupe']);
+            $this->assertNotSame('', $translations['Groupes']);
+            $this->assertNotSame('', $translations["Aucun projet n'attend de groupe."]);
             $this->assertNotSame('', $translations['Mes cours']);
         }
     }
