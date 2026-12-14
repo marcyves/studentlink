@@ -25,7 +25,7 @@ function IconAction({ label, icon, onClick, disabled = false, tone = 'primary' }
             disabled={disabled}
             title={label}
             aria-label={label}
-            className={`inline-flex h-9 w-9 items-center justify-center rounded-studentlink ${toneClass} disabled:opacity-40`}
+            className={`inline-flex h-9 w-9 items-center justify-center rounded-studentlink ${toneClass} focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose focus-visible:ring-offset-2 focus-visible:ring-offset-surface disabled:opacity-40`}
         >
             <Icon name={icon} className="text-xl" />
         </button>
@@ -174,7 +174,20 @@ function DeliverableTypeSelect({ id, value, onChange, types }) {
     );
 }
 
-function CreateProjectForm({ course, deliverableTypes, initiallyOpen = false }) {
+function createProjectHasErrors(errors = {}) {
+    return Boolean(
+        errors.starts_at ||
+            errors.ends_at ||
+            errors.deliverable_type ||
+            errors.subject ||
+            errors.subjects ||
+            errors.groups_per_subject ||
+            errors.subject_mode ||
+            Object.keys(errors).some((key) => key.startsWith('subjects.')),
+    );
+}
+
+function CreateProjectForm({ course, deliverableTypes, open, onOpenChange }) {
     const t = useT();
     const { maxUploadMegabytes } = usePage().props;
     const { data, setData, post, processing, errors, reset, transform } = useForm({
@@ -188,20 +201,6 @@ function CreateProjectForm({ course, deliverableTypes, initiallyOpen = false }) 
         starts_at: '',
         ends_at: '',
     });
-    const [open, setOpen] = useState(
-        () =>
-            initiallyOpen ||
-            Boolean(
-                errors.starts_at ||
-                    errors.ends_at ||
-                    errors.deliverable_type ||
-                    errors.subject ||
-                    errors.subjects ||
-                    errors.groups_per_subject ||
-                    errors.subject_mode ||
-                    Object.keys(errors).some((key) => key.startsWith('subjects.')),
-            ),
-    );
     const perSubject = positiveCount(data.groups_per_subject);
     const subjectFileCount = Array.isArray(data.subjects) ? data.subjects.length : 0;
 
@@ -217,22 +216,13 @@ function CreateProjectForm({ course, deliverableTypes, initiallyOpen = false }) 
             forceFormData: true,
             onSuccess: () => {
                 reset();
-                setOpen(false);
+                onOpenChange(false);
             },
         });
     };
 
     if (!open) {
-        return (
-            <button
-                type="button"
-                onClick={() => setOpen(true)}
-                className="sl-btn mb-4"
-            >
-                <Icon name="add" className="text-base" />
-                {t('Nouveau projet')}
-            </button>
-        );
+        return null;
     }
 
     return (
@@ -448,10 +438,10 @@ function CreateProjectForm({ course, deliverableTypes, initiallyOpen = false }) 
 
             <div className="flex items-center gap-3">
                 <PrimaryButton disabled={processing}>{t('Créer le projet')}</PrimaryButton>
-                {!initiallyOpen && (
+                {course.projects.length > 0 && (
                     <button
                         type="button"
-                        onClick={() => setOpen(false)}
+                        onClick={() => onOpenChange(false)}
                         className="text-sm text-on-surface/60"
                     >
                         {t('Annuler')}
@@ -1386,7 +1376,25 @@ export default function Dashboard({ courses, deliverableTypes }) {
             <CreateCourseForm initiallyOpen={courses.length === 0} />
 
             {courses.map((course) => (
-                <section key={course.id} className="mb-8">
+                <ProfessorCourse
+                    key={course.id}
+                    course={course}
+                    deliverableTypes={deliverableTypes}
+                />
+            ))}
+        </ProfessorLayout>
+    );
+}
+
+function ProfessorCourse({ course, deliverableTypes }) {
+    const t = useT();
+    const { errors } = usePage().props;
+    const [creatingProject, setCreatingProject] = useState(
+        () => course.projects.length === 0 || createProjectHasErrors(errors),
+    );
+
+    return (
+                <section className="mb-8">
                     <div className="mb-4 flex flex-wrap items-end justify-between gap-2">
                         <div>
                             <h2 className="text-lg font-semibold text-on-surface">
@@ -1421,6 +1429,13 @@ export default function Dashboard({ courses, deliverableTypes }) {
                                 </Link>
                                 <EditCourseForm course={course} />
                                 <DeleteCourseControl course={course} />
+                                {!creatingProject && (
+                                    <IconAction
+                                        label={t('Nouveau projet')}
+                                        icon="add"
+                                        onClick={() => setCreatingProject(true)}
+                                    />
+                                )}
                             </div>
                         </div>
                         <div className="flex gap-4 text-sm">
@@ -1438,7 +1453,8 @@ export default function Dashboard({ courses, deliverableTypes }) {
                     <CreateProjectForm
                         course={course}
                         deliverableTypes={deliverableTypes}
-                        initiallyOpen={course.projects.length === 0}
+                        open={creatingProject}
+                        onOpenChange={setCreatingProject}
                     />
 
                     {course.projects.map((project) => (
@@ -1582,7 +1598,5 @@ export default function Dashboard({ courses, deliverableTypes }) {
                         </div>
                     ))}
                 </section>
-            ))}
-        </ProfessorLayout>
     );
 }
