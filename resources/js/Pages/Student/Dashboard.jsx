@@ -55,7 +55,7 @@ function GroupSubmissionForm({ group }) {
     };
 
     return (
-        <form onSubmit={submit} className="mt-4 space-y-3 border-t border-primary-container/10 pt-3">
+        <form onSubmit={submit} className="mt-4 space-y-3 border-t border-line pt-3">
             <p className="text-xs text-on-surface/60">
                 {t(deliverableHints[type], { limit: maxUploadMegabytes })}
             </p>
@@ -117,7 +117,7 @@ function SubjectFile({ group }) {
     const perGroup = subject.mode === 'per_group';
 
     return (
-        <div className="mt-3 rounded-studentlink border border-primary-container/15 bg-surface-container/40 p-3">
+        <div className="mt-3 rounded-studentlink border border-line bg-surface-container/40 p-3">
             <p className="flex items-center gap-1 text-xs font-semibold uppercase tracking-wide text-on-surface/50">
                 <Icon name="description" className="text-base" />
                 {perGroup ? t('Sujet du groupe') : t('Sujet du projet')}
@@ -125,7 +125,7 @@ function SubjectFile({ group }) {
             {subject.available ? (
                 <a
                     href={subject.url}
-                    className="mt-1 inline-flex items-center gap-1 text-sm font-medium text-primary-container hover:underline"
+                    className="mt-1 inline-flex items-center gap-1 text-sm font-medium text-primary underline decoration-rose/60 underline-offset-2 hover:decoration-rose"
                 >
                     <Icon name="download" className="text-base" />
                     {subject.name || t('Télécharger le sujet')}
@@ -185,7 +185,7 @@ function DeliverableChangeRequest({ group }) {
                     preserveScroll: true,
                 });
             }}
-            className="mt-4 space-y-2 border-t border-primary-container/10 pt-3"
+            className="mt-4 space-y-2 border-t border-line pt-3"
         >
             <p className="text-xs text-on-surface/60">
                 {t(
@@ -224,14 +224,14 @@ export default function Dashboard({ groups, stats }) {
                     )}
                 </div>
                 {groups.length === 0 ? (
-                    <p className="rounded-studentlink border border-dashed border-outline-variant/50 p-6 text-center text-sm text-on-surface/60">
+                    <p className="rounded-studentlink border border-dashed border-line p-6 text-center text-sm text-on-surface/60">
                         {t("Aucun groupe pour l'instant.")}
                     </p>
                 ) : (
                     groups.map((group) => (
                         <article
                             key={group.id}
-                            className="rounded-studentlink border border-primary-container/20 bg-card p-4"
+                            className="rounded-studentlink border border-line bg-card p-4"
                         >
                             <div className="flex items-start justify-between gap-2">
                                 <div>
@@ -256,7 +256,7 @@ export default function Dashboard({ groups, stats }) {
                                         {t('Livrable : :label', { label: group.project.deliverable_label })}
                                     </p>
                                 </div>
-                                <span className="rounded-full bg-primary-container/10 px-2 py-1 text-xs font-medium text-primary-container">
+                                <span className="bg-surface-container px-2 py-1 text-xs font-semibold uppercase tracking-wide text-ink">
                                     {group.submission?.label ?? '—'}
                                 </span>
                             </div>

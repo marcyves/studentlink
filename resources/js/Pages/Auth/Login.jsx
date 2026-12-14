@@ -76,7 +76,7 @@ export default function Login({ status, canResetPassword }) {
                                 setData('remember', e.target.checked)
                             }
                         />
-                        <span className="ms-2 text-sm text-gray-600">
+                        <span className="ms-2 text-sm text-on-surface/70">
                             {t('Se souvenir de moi')}
                         </span>
                     </label>
@@ -86,7 +86,7 @@ export default function Login({ status, canResetPassword }) {
                     {canResetPassword && (
                         <Link
                             href={route('password.request')}
-                            className="rounded-md text-sm text-gray-600 underline hover:text-gray-900 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2"
+                            className="text-sm font-medium text-on-surface/70 underline decoration-rose underline-offset-2 hover:text-on-surface focus:outline-none focus:ring-2 focus:ring-rose focus:ring-offset-2 focus:ring-offset-surface"
                         >
                             {t('Mot de passe oublié ?')}
                         </Link>

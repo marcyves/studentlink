@@ -94,7 +94,7 @@ export default function Edit({ project, rubric }) {
                     {data.criteria.map((criterion, index) => (
                         <div
                             key={index}
-                            className="grid gap-3 rounded-studentlink border border-primary-container/20 bg-card p-4 sm:grid-cols-[1fr_100px_100px_auto]"
+                            className="grid gap-3 rounded-studentlink border border-line bg-card p-4 sm:grid-cols-[1fr_100px_100px_auto]"
                         >
                             <TextInput
                                 value={criterion.label}
@@ -157,7 +157,7 @@ export default function Edit({ project, rubric }) {
                     <button
                         type="button"
                         onClick={addCriterion}
-                        className="text-sm font-medium text-primary-container"
+                        className="text-sm font-semibold text-on-surface underline decoration-rose underline-offset-2"
                     >
                         {t('+ Ajouter un critère')}
                     </button>
@@ -169,7 +169,7 @@ export default function Edit({ project, rubric }) {
                     </PrimaryButton>
                     <Link
                         href={route('dashboard')}
-                        className="inline-flex items-center rounded-studentlink border border-outline-variant/40 px-4 py-2 text-sm text-on-surface"
+                        className="inline-flex items-center rounded-studentlink border border-line px-4 py-2 text-sm text-on-surface"
                     >
                         {t('Annuler')}
                     </Link>

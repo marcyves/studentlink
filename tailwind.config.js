@@ -14,13 +14,18 @@ export default {
     theme: {
         extend: {
             fontFamily: {
-                sans: ['Inter', ...defaultTheme.fontFamily.sans],
+                sans: ['"Fira Sans"', ...defaultTheme.fontFamily.sans],
+                display: ['Anton', ...defaultTheme.fontFamily.sans],
             },
             colors: {
                 surface: 'rgb(var(--sl-surface) / <alpha-value>)',
                 'surface-container': 'rgb(var(--sl-surface-container) / <alpha-value>)',
                 card: 'rgb(var(--sl-card) / <alpha-value>)',
                 background: 'rgb(var(--sl-surface) / <alpha-value>)',
+                ink: 'rgb(var(--sl-ink) / <alpha-value>)',
+                rose: 'rgb(var(--sl-rose) / <alpha-value>)',
+                cyan: 'rgb(var(--sl-cyan) / <alpha-value>)',
+                line: 'rgb(var(--sl-line) / <alpha-value>)',
                 primary: {
                     DEFAULT: 'rgb(var(--sl-primary) / <alpha-value>)',
                     container: 'rgb(var(--sl-primary-container) / <alpha-value>)',
@@ -36,7 +41,10 @@ export default {
                 'on-surface': 'rgb(var(--sl-on) / <alpha-value>)',
             },
             borderRadius: {
-                studentlink: '0.5rem',
+                studentlink: '0px',
+            },
+            boxShadow: {
+                ipag: '0 3px 6px 0 rgb(0 0 0 / 0.15)',
             },
         },
     },

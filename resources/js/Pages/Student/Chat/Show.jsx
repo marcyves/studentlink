@@ -18,8 +18,8 @@ function MessageBubble({ message, isOwn }) {
             <div
                 className={`max-w-[85%] rounded-studentlink px-3 py-2 ${
                     isOwn
-                        ? 'bg-primary-container text-white'
-                        : 'border border-primary-container/15 bg-card text-on-surface'
+                        ? 'bg-ink text-white'
+                        : 'border border-line bg-surface-container text-on-surface'
                 }`}
             >
                 {!isOwn && (
@@ -96,9 +96,9 @@ export default function Show({ group, messages: initialMessages, members }) {
 
             <Link
                 href={route('student.chat.index')}
-                className="mb-3 inline-flex items-center gap-1 text-sm text-primary-container"
+                className="mb-3 inline-flex items-center gap-1 text-sm font-semibold text-on-surface"
             >
-                <Icon name="arrow_back" className="text-base" />
+                <Icon name="arrow_back" className="text-base text-rose" />
                 {t('Groupes')}
             </Link>
 
@@ -110,7 +110,7 @@ export default function Show({ group, messages: initialMessages, members }) {
                 })}
             </p>
 
-            <div className="mb-4 flex max-h-[55vh] min-h-[280px] flex-col gap-3 overflow-y-auto rounded-studentlink border border-primary-container/15 bg-surface-container/30 p-3">
+            <div className="mb-4 flex max-h-[55vh] min-h-[280px] flex-col gap-3 overflow-y-auto rounded-studentlink border border-line bg-surface-container/30 p-3">
                 {messages.length === 0 ? (
                     <p className="m-auto text-sm text-on-surface/50">
                         {t('Aucun message — lancez la conversation.')}

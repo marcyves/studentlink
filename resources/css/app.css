@@ -1,48 +1,93 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
-
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
+/*
+ * Palette taken from the live IPAG site (ipag.edu):
+ * ink #3b3e5a, rose #ff3864, cyan #61c2d8, cream #f5eddc, teal #44bfa3.
+ * Anton for display titles, Fira Sans for interface text.
+ */
 :root {
-    --sl-surface: 248 249 255;
-    --sl-surface-container: 229 238 255;
+    --sl-surface: 255 255 255;
+    --sl-surface-container: 245 237 220;
     --sl-card: 255 255 255;
-    --sl-on: 11 28 48;
-    --sl-primary: 0 74 198;
-    --sl-primary-container: 37 99 235;
-    --sl-secondary: 113 42 226;
-    --sl-secondary-container: 138 76 252;
-    --sl-tertiary: 0 98 66;
-    --sl-tertiary-container: 0 125 85;
-    --sl-line: 209 213 219;
+    --sl-on: 59 62 90;
+    --sl-ink: 59 62 90;
+    --sl-rose: 255 56 100;
+    --sl-cyan: 97 194 216;
+    --sl-primary: 59 62 90;
+    --sl-primary-container: 255 56 100;
+    --sl-secondary: 20 114 138;
+    --sl-secondary-container: 14 90 110;
+    --sl-tertiary: 68 191 163;
+    --sl-tertiary-container: 36 158 130;
+    --sl-line: 200 202 209;
     color-scheme: light;
 }
 
 .dark {
-    --sl-surface: 9 14 26;
-    --sl-surface-container: 24 34 56;
-    --sl-card: 17 25 42;
-    --sl-on: 226 232 244;
-    --sl-primary: 0 74 198;
-    --sl-primary-container: 37 99 235;
-    --sl-secondary: 113 42 226;
-    --sl-secondary-container: 138 76 252;
-    --sl-tertiary: 0 98 66;
-    --sl-tertiary-container: 0 125 85;
-    --sl-line: 71 85 115;
+    --sl-surface: 22 24 38;
+    --sl-surface-container: 59 62 90;
+    --sl-card: 34 37 56;
+    --sl-on: 245 237 220;
+    --sl-ink: 59 62 90;
+    --sl-rose: 255 56 100;
+    --sl-cyan: 97 194 216;
+    --sl-primary: 143 214 228;
+    --sl-primary-container: 255 56 100;
+    --sl-secondary: 143 214 228;
+    --sl-secondary-container: 97 194 216;
+    --sl-tertiary: 110 214 190;
+    --sl-tertiary-container: 68 191 163;
+    --sl-line: 90 94 122;
     color-scheme: dark;
 }
 
-body {
-    @apply bg-surface text-on-surface antialiased;
+@layer base {
+    html {
+        font-size: 16px;
+    }
+
+    body {
+        @apply bg-surface font-sans text-on-surface antialiased;
+        letter-spacing: 0;
+        line-height: 1.5;
+    }
+
+    ::selection {
+        background: rgb(var(--sl-rose));
+        color: #fff;
+    }
+}
+
+@layer components {
+    .sl-btn {
+        @apply inline-flex items-center justify-center gap-2 border-0 bg-rose px-5 py-2.5 text-sm font-bold uppercase tracking-wide text-white shadow-ipag transition duration-200 ease-in hover:bg-ink focus:outline-none focus:ring-2 focus:ring-rose focus:ring-offset-2 focus:ring-offset-surface disabled:opacity-25;
+    }
+
+    .sl-btn-secondary {
+        @apply inline-flex items-center justify-center gap-2 border border-on-surface bg-card px-5 py-2.5 text-sm font-bold text-on-surface transition duration-200 ease-in hover:bg-ink hover:text-white focus:outline-none focus:ring-2 focus:ring-cyan focus:ring-offset-2 focus:ring-offset-surface disabled:opacity-25;
+    }
+
+    .sl-btn-danger {
+        @apply inline-flex items-center justify-center gap-2 border-0 bg-red-800 px-5 py-2.5 text-sm font-bold uppercase tracking-wide text-white transition duration-200 ease-in hover:bg-ink focus:outline-none focus:ring-2 focus:ring-red-800 focus:ring-offset-2 focus:ring-offset-surface disabled:opacity-25;
+    }
+
+    .sl-mark {
+        @apply inline-flex h-10 w-10 shrink-0 items-center justify-center bg-cyan text-ink;
+    }
 }
 
 .mesh-gradient {
     background-color: rgb(var(--sl-surface));
-    background-image:
-        radial-gradient(at 0% 0%, rgb(var(--sl-primary) / 0.08) 0px, transparent 50%),
-        radial-gradient(at 100% 0%, rgb(var(--sl-secondary) / 0.08) 0px, transparent 50%);
+}
+
+input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='file']),
+textarea,
+select {
+    border-radius: 0;
+    background-color: rgb(var(--sl-surface-container));
+    color: rgb(var(--sl-on));
 }
 
 .dark input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='file']),
@@ -56,18 +101,6 @@ body {
 .dark input::placeholder,
 .dark textarea::placeholder {
     color: rgb(var(--sl-on) / 0.45);
-}
-
-.dark .text-primary {
-    color: rgb(147 197 253);
-}
-
-.dark .text-secondary {
-    color: rgb(196 181 253);
-}
-
-.dark .text-tertiary {
-    color: rgb(110 231 183);
 }
 
 .dark .text-gray-400,
@@ -102,7 +135,7 @@ body {
 }
 
 .dark .text-green-600 {
-    color: rgb(110 231 183);
+    color: rgb(var(--sl-tertiary));
 }
 
 .dark .border-red-300 {
@@ -134,7 +167,7 @@ body {
     appearance: none;
     width: 24px;
     height: 24px;
-    background: rgb(var(--sl-secondary));
+    background: rgb(var(--sl-cyan));
     cursor: pointer;
     border-radius: 9999px;
     border: 2px solid rgb(var(--sl-card));
@@ -159,7 +192,8 @@ body {
 .rich-text-editor .ProseMirror h2 {
     margin: 0.75rem 0 0.35rem;
     font-size: 1.05rem;
-    font-weight: 650;
+    font-weight: 700;
+    line-height: 1.3;
 }
 
 .rich-text h3,
@@ -194,14 +228,10 @@ body {
 
 .rich-text a,
 .rich-text-editor .ProseMirror a {
-    color: rgb(var(--sl-primary-container));
+    color: rgb(var(--sl-primary));
     text-decoration: underline;
+    text-decoration-color: rgb(var(--sl-rose));
     text-underline-offset: 2px;
-}
-
-.dark .rich-text a,
-.dark .rich-text-editor .ProseMirror a {
-    color: rgb(147 197 253);
 }
 
 .rich-text > :first-child,
@@ -217,7 +247,7 @@ body {
 .slider-peer::-moz-range-thumb {
     width: 24px;
     height: 24px;
-    background: rgb(var(--sl-secondary));
+    background: rgb(var(--sl-cyan));
     cursor: pointer;
     border-radius: 9999px;
     border: 2px solid rgb(var(--sl-card));

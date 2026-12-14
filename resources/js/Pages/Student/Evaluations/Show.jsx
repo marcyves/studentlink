@@ -86,18 +86,18 @@ export default function Show({ evaluation }) {
 
             <Link
                 href={route('student.evaluations.index')}
-                className="mb-4 inline-flex items-center gap-1 text-sm text-primary-container"
+                className="mb-4 inline-flex items-center gap-1 text-sm font-semibold text-on-surface"
             >
-                <Icon name="arrow_back" className="text-base" />
+                <Icon name="arrow_back" className="text-base text-rose" />
                 {t('Retour')}
             </Link>
 
-            <div className="mb-6 rounded-studentlink border border-primary-container/20 bg-card p-4">
+            <div className="mb-6 rounded-studentlink border border-line bg-card p-4">
                 <span
                     className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium ${
                         isInter
-                            ? 'bg-secondary/10 text-secondary'
-                            : 'bg-primary-container/10 text-primary-container'
+                            ? 'bg-cyan text-ink'
+                            : 'bg-ink text-white'
                     }`}
                 >
                     <Icon
@@ -148,7 +148,7 @@ export default function Show({ evaluation }) {
                     {targets.map((target) => (
                         <div
                             key={target.id}
-                            className="rounded-studentlink border border-primary-container/20 bg-card p-4"
+                            className="rounded-studentlink border border-line bg-card p-4"
                         >
                             <h3 className="mb-3 text-sm font-semibold text-on-surface">
                                 {t('Livrable · :label', {
@@ -172,7 +172,7 @@ export default function Show({ evaluation }) {
                     return (
                         <div
                             key={criterion.id}
-                            className="space-y-5 rounded-studentlink border border-outline-variant/30 bg-card p-4"
+                            className="space-y-5 rounded-studentlink border border-line bg-card p-4"
                         >
                             <div className="flex items-start justify-between gap-4">
                                 <div>

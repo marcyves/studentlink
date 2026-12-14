@@ -5,7 +5,7 @@ Plateforme de collaboration académique — autonomie étudiante, évaluation pa
 ## Stack
 
 - **Laravel 13** + **Inertia.js** + **React**
-- **Tailwind CSS** (design system *Academic Autonomy*)
+- **Tailwind CSS** (couleurs, typo et boutons repris du site IPAG : encre `#3b3e5a`, rose `#ff3864`, cyan `#61c2d8`, crème `#f5eddc`, Anton et Fira Sans)
 - **PostgreSQL** (production) · SQLite (dev local par défaut)
 - **Laravel Breeze** (auth)
 

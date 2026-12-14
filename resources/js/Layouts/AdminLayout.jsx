@@ -1,31 +1,29 @@
+import { BrandLockup } from '@/Components/StudentLinkBrand';
 import UserMenu from '@/Components/UserMenu';
 import { useT } from '@/i18n';
-import { Link } from '@inertiajs/react';
 
 export default function AdminLayout({ children, title }) {
     const t = useT();
     return (
         <div className="min-h-screen bg-surface">
-            <header className="border-b border-primary-container/15 bg-card">
-                <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-4">
-                    <div>
-                        <Link
-                            href={route('admin.dashboard')}
-                            className="text-xs font-semibold uppercase tracking-wide text-secondary"
-                        >
-                            {t('StudentLink · Admin')}
-                        </Link>
-                        {title && (
-                            <h1 className="text-xl font-semibold text-on-surface">
-                                {title}
-                            </h1>
-                        )}
-                    </div>
+            <header className="sticky top-0 z-30 border-b border-line bg-card">
+                <div className="mx-auto flex min-h-[66px] max-w-6xl items-center justify-between gap-3 px-4 py-2">
+                    <BrandLockup
+                        href={route('admin.dashboard')}
+                        role={t('Administration')}
+                    />
                     <UserMenu />
                 </div>
             </header>
 
-            <main className="mx-auto max-w-6xl px-4 py-6">{children}</main>
+            <main className="mx-auto max-w-6xl px-4 py-8">
+                {title && (
+                    <h1 className="mb-6 font-display text-4xl uppercase leading-none tracking-wide text-on-surface">
+                        {title}
+                    </h1>
+                )}
+                {children}
+            </main>
         </div>
     );
 }

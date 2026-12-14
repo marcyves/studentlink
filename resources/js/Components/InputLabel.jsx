@@ -8,7 +8,7 @@ export default function InputLabel({
         <label
             {...props}
             className={
-                `block text-sm font-medium text-on-surface/80 ` +
+                `block text-xs font-semibold uppercase tracking-wide text-on-surface/80 ` +
                 className
             }
         >

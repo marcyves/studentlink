@@ -29,15 +29,15 @@ export default function Settings({ settings }) {
             <p className="mb-6">
                 <Link
                     href={route('admin.dashboard')}
-                    className="inline-flex items-center gap-1 text-sm font-medium text-primary-container hover:underline"
+                    className="inline-flex items-center gap-1 text-sm font-medium text-primary underline decoration-rose/60 underline-offset-2 hover:decoration-rose"
                 >
-                    <Icon name="arrow_back" className="text-base" />
+                    <Icon name="arrow_back" className="text-base text-rose" />
                     {t("Retour à l'administration")}
                 </Link>
             </p>
 
             <form onSubmit={saveSettings} className="space-y-6">
-                <section className="rounded-studentlink border border-primary-container/15 bg-card p-5">
+                <section className="rounded-studentlink border border-line bg-card p-5">
                     <h2 className="text-lg font-semibold text-on-surface">
                         {t('Inscription étudiante')}
                     </h2>
@@ -62,7 +62,7 @@ export default function Settings({ settings }) {
                     </label>
                 </section>
 
-                <section className="rounded-studentlink border border-primary-container/15 bg-card p-5">
+                <section className="rounded-studentlink border border-line bg-card p-5">
                     <h2 className="text-lg font-semibold text-on-surface">
                         {t('Taille des envois')}
                     </h2>
