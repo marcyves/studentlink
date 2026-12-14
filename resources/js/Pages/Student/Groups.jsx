@@ -77,6 +77,17 @@ function CreateGroupForm({ projects }) {
                     </option>
                 ))}
             </select>
+            {selected?.course_description && (
+                <div>
+                    <p className="text-xs font-semibold uppercase tracking-wide text-on-surface/50">
+                        {t('Description du cours')}
+                    </p>
+                    <RichText
+                        html={selected.course_description}
+                        className="mt-1 text-sm text-on-surface/70"
+                    />
+                </div>
+            )}
             {selected?.description && (
                 <RichText html={selected.description} className="text-sm text-on-surface/80" />
             )}
@@ -123,6 +134,17 @@ function JoinProfessorProject({ project }) {
             <p className="text-sm text-on-surface">
                 {project.course ? `${project.course} — ${project.title}` : project.title}
             </p>
+            {project.course_description && (
+                <div>
+                    <p className="text-xs font-semibold uppercase tracking-wide text-on-surface/50">
+                        {t('Description du cours')}
+                    </p>
+                    <RichText
+                        html={project.course_description}
+                        className="mt-1 text-sm text-on-surface/70"
+                    />
+                </div>
+            )}
             {project.description && (
                 <RichText html={project.description} className="text-sm text-on-surface/80" />
             )}

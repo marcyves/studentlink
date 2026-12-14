@@ -18,6 +18,7 @@ use App\Services\GroupDeliverableService;
 use App\Services\SubjectFileStorage;
 use App\Support\DeliverablePresenter;
 use App\Support\HtmlDescription;
+use App\Support\SameSubjectGroups;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -268,7 +269,7 @@ class DashboardController extends Controller
 
     /**
      * @param  Collection<int, Group>  $groups
-     * @return Collection<int, array{id: int, title: string, course: string, description: string|null, ends_at: string|null}>
+     * @return Collection<int, array{id: int, title: string, course: string, course_description: string|null, description: string|null, ends_at: string|null}>
      */
     private function openProjects(User $user, Collection $groups): Collection
     {
@@ -286,6 +287,7 @@ class DashboardController extends Controller
                         'id' => $project->id,
                         'title' => $project->title,
                         'course' => $course->title,
+                        'course_description' => HtmlDescription::sanitize($course->description),
                         'description' => HtmlDescription::sanitize($project->description),
                         'ends_at' => $project->ends_at?->toIso8601String(),
                     ]);
@@ -297,7 +299,7 @@ class DashboardController extends Controller
      * Projects whose groups are created by the professor. Students join one of those groups.
      *
      * @param  Collection<int, Group>  $groups
-     * @return Collection<int, array{id: int, title: string, course: string, description: string|null, groups: Collection<int, array{id: int, name: string, has_subject: bool}>}>
+     * @return Collection<int, array{id: int, title: string, course: string, course_description: string|null, description: string|null, groups: Collection<int, array{id: int, name: string, has_subject: bool}>}>
      */
     private function professorLedProjects(User $user, Collection $groups): Collection
     {
@@ -318,6 +320,7 @@ class DashboardController extends Controller
                         'id' => $project->id,
                         'title' => $project->title,
                         'course' => $course->title,
+                        'course_description' => HtmlDescription::sanitize($course->description),
                         'description' => HtmlDescription::sanitize($project->description),
                         'groups' => $project->groups->map(fn (Group $group) => [
                             'id' => $group->id,
@@ -337,11 +340,27 @@ class DashboardController extends Controller
     {
         return [
             'groups' => $groups->count(),
-            'pendingEvaluations' => PeerEvaluation::query()
-                ->where('reviewer_id', $user->id)
-                ->where('status', PeerEvaluationStatus::Pending)
-                ->count(),
+            'pendingEvaluations' => $this->pendingEvaluationCount($user),
         ];
+    }
+
+    private function pendingEvaluationCount(User $user): int
+    {
+        $pending = PeerEvaluation::query()
+            ->where('reviewer_id', $user->id)
+            ->where('status', PeerEvaluationStatus::Pending)
+            ->with(['project', 'revieweeGroup'])
+            ->get();
+
+        if ($pending->isEmpty()) {
+            return 0;
+        }
+
+        $context = SameSubjectGroups::forReviewer($user->id, $pending->pluck('project_id'));
+
+        return $pending
+            ->reject(fn (PeerEvaluation $evaluation) => $context->blocks($evaluation))
+            ->count();
     }
 
     /**
@@ -399,6 +418,7 @@ class DashboardController extends Controller
                 'title' => $group->project->title,
                 'description' => HtmlDescription::sanitize($group->project->description),
                 'course' => $group->project->course->title,
+                'course_description' => HtmlDescription::sanitize($group->project->course->description),
                 'deliverable_type' => ($group->project->deliverable_type ?? DeliverableType::None)->value,
                 'deliverable_label' => ($group->project->deliverable_type ?? DeliverableType::None)->label(),
             ],

@@ -346,6 +346,98 @@ class CourseProjectManagementTest extends TestCase
         $this->assertNull($project->fresh()->description);
     }
 
+    public function test_course_description_keeps_formatting_and_drops_scripts(): void
+    {
+        $professor = User::factory()->professor()->create();
+        $student = User::factory()->create();
+        $html = '<h2>Objectifs</h2><p>Un <strong>parcours</strong> et <a href="https://exemple.fr/cours">un lien</a>.</p><ul><li>Séance 1</li></ul><script>alert(1)</script><img src=x onerror="alert(1)">';
+        $payload = [
+            'title' => 'Management',
+            'description' => $html,
+            'code' => 'HTML-C',
+            'join_code' => 'HTMLC',
+        ];
+
+        $this->actingAs($professor)
+            ->post(route('professor.courses.store'), $payload)
+            ->assertRedirect();
+
+        $course = Course::query()->where('code', 'HTML-C')->firstOrFail();
+        $clean = HtmlDescription::sanitize($html);
+
+        $this->assertNotNull($clean);
+        $this->assertSame($clean, $course->description);
+        $this->assertStringContainsString('<h2>Objectifs</h2>', $course->description);
+        $this->assertStringContainsString('<strong>parcours</strong>', $course->description);
+        $this->assertStringContainsString('https://exemple.fr/cours', $course->description);
+        $this->assertStringNotContainsString('<script', strtolower($course->description));
+        $this->assertStringNotContainsString('onerror', strtolower($course->description));
+
+        $project = Project::create([
+            'course_id' => $course->id,
+            'title' => 'Brief',
+            'deliverable_type' => DeliverableType::None,
+            'starts_at' => '2026-09-01',
+            'ends_at' => '2026-10-01',
+        ]);
+        $course->students()->attach($student->id);
+
+        $this->actingAs($professor)
+            ->get(route('dashboard'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('courses.0.description', $clean));
+
+        $this->actingAs($student)
+            ->get(route('student.groups.index'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('openProjects.0.course_description', $clean));
+
+        $this->groupOn($project, $student);
+
+        $this->actingAs($student)
+            ->get(route('dashboard'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('groups.0.project.course_description', $clean));
+
+        $this->actingAs($professor)
+            ->put(route('professor.courses.update', $course), [
+                ...$payload,
+                'description' => '<p onclick="alert(1)">Texte propre</p><a href="javascript:alert(1)">non</a>',
+            ])
+            ->assertRedirect();
+
+        $course->refresh();
+        $this->assertStringContainsString('Texte propre', $course->description);
+        $this->assertStringNotContainsString('onclick', strtolower($course->description));
+        $this->assertStringNotContainsString('javascript:', strtolower($course->description));
+
+        $this->actingAs($professor)
+            ->put(route('professor.courses.update', $course), [
+                ...$payload,
+                'description' => '<p></p><script>alert(1)</script>',
+            ])
+            ->assertRedirect();
+
+        $this->assertNull($course->fresh()->description);
+
+        $long = str_repeat('Cours ', 900);
+
+        $this->actingAs($professor)
+            ->put(route('professor.courses.update', $course), [
+                ...$payload,
+                'description' => $long,
+            ])
+            ->assertRedirect()
+            ->assertSessionHasNoErrors();
+
+        $stored = $course->fresh()->description;
+        $this->assertGreaterThan(5000, strlen($stored));
+        $this->assertSame(trim($long), $stored);
+    }
+
     /**
      * @return array{0: Course, 1: Project}
      */

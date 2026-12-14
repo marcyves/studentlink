@@ -241,6 +241,17 @@ export default function Dashboard({ groups, stats }) {
                                     <p className="text-sm text-on-surface/60">
                                         {group.project.title} · {group.project.course}
                                     </p>
+                                    {group.project.course_description && (
+                                        <div className="mt-2">
+                                            <p className="text-xs font-semibold uppercase tracking-wide text-on-surface/50">
+                                                {t('Description du cours')}
+                                            </p>
+                                            <RichText
+                                                html={group.project.course_description}
+                                                className="mt-1 text-sm text-on-surface/70"
+                                            />
+                                        </div>
+                                    )}
                                     <p className="mt-1 text-xs text-on-surface/50">
                                         {t('Livrable : :label', { label: group.project.deliverable_label })}
                                     </p>

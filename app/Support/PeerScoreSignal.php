@@ -4,7 +4,9 @@ namespace App\Support;
 
 use App\Enums\EvaluationType;
 use App\Enums\PeerEvaluationStatus;
+use App\Models\Group;
 use App\Models\PeerEvaluation;
+use App\Models\Project;
 use Illuminate\Support\Collection;
 
 class PeerScoreSignal
@@ -24,12 +26,7 @@ class PeerScoreSignal
         $ids = collect($projectIds)->map(fn ($id) => (int) $id)->unique()->values();
         $grouped = $ids->isEmpty()
             ? collect()
-            : PeerEvaluation::query()
-                ->whereIn('project_id', $ids)
-                ->where('status', PeerEvaluationStatus::Completed)
-                ->with(['reviewer:id,name', 'scores.criterion'])
-                ->get()
-                ->groupBy('project_id');
+            : self::completedEvaluations($ids);
 
         $signals = [];
 
@@ -38,6 +35,39 @@ class PeerScoreSignal
         }
 
         return $signals;
+    }
+
+    /**
+     * Completed reviews, without inter-group scores of a group that received the same subject.
+     *
+     * @param  Collection<int, int>  $ids
+     * @return Collection<int, Collection<int, PeerEvaluation>>
+     */
+    private static function completedEvaluations(Collection $ids): Collection
+    {
+        $projects = Project::query()->whereIn('id', $ids)->get()->keyBy('id');
+        $groups = Group::query()
+            ->whereIn('project_id', $ids)
+            ->with('members')
+            ->get()
+            ->groupBy('project_id');
+
+        return PeerEvaluation::query()
+            ->whereIn('project_id', $ids)
+            ->where('status', PeerEvaluationStatus::Completed)
+            ->with(['reviewer:id,name', 'scores.criterion', 'revieweeGroup'])
+            ->get()
+            ->reject(function (PeerEvaluation $evaluation) use ($projects, $groups) {
+                $memberships = ($groups->get($evaluation->project_id) ?? collect())
+                    ->filter(fn (Group $group) => $group->members->contains('id', $evaluation->reviewer_id));
+
+                return SameSubjectGroups::blockedByMembership(
+                    $projects->get($evaluation->project_id),
+                    $memberships,
+                    $evaluation->revieweeGroup,
+                );
+            })
+            ->groupBy('project_id');
     }
 
     /**
