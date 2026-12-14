@@ -7,6 +7,7 @@ use App\Enums\SubmissionStatus;
 use App\Http\Controllers\Controller;
 use App\Models\Group;
 use App\Models\Project;
+use App\Models\RestitutionPlan;
 use App\Services\SharedSubjectGroups;
 use App\Services\SubjectFileStorage;
 use Illuminate\Http\RedirectResponse;
@@ -153,6 +154,7 @@ class ProjectSubjectController extends Controller
         $this->ensurePerGroup($project);
         $this->ensureGroup($project, $group);
         $this->confirm($request, __('Confirmez la suppression du groupe.'));
+        $this->ensureRestitutionUnlocked($project, [$group], 'confirm');
 
         $group->load(['submission', 'submissionArchives']);
         $subjectPath = $group->subject_file_path;
@@ -188,10 +190,11 @@ class ProjectSubjectController extends Controller
 
         $validated = $request->validate($this->files->rules(), $this->files->messages());
         $previous = $group->subject_file_path;
-        $replaced = filled($previous);
         $targets = filled($previous)
             ? $project->groups()->where('subject_file_path', $previous)->get()
             : collect([$group]);
+        $this->ensureRestitutionUnlocked($project, $targets, 'subject');
+        $replaced = filled($previous);
 
         $this->files->swap(
             $validated['subject'],
@@ -227,6 +230,7 @@ class ProjectSubjectController extends Controller
         $targets = filled($path)
             ? $project->groups()->where('subject_file_path', $path)->get()
             : collect([$group]);
+        $this->ensureRestitutionUnlocked($project, $targets, 'subject');
 
         foreach ($targets as $target) {
             $target->update([
@@ -286,6 +290,24 @@ class ProjectSubjectController extends Controller
         }
 
         abort(403, __('Les étudiants créent eux-mêmes les groupes de ce projet.'));
+    }
+
+    /**
+     * @param  iterable<Group>  $groups
+     */
+    private function ensureRestitutionUnlocked(Project $project, iterable $groups, string $errorKey): void
+    {
+        $ids = collect($groups)->map(fn (Group $group) => $group->id);
+
+        if (! RestitutionPlan::locksAny($project, $ids)) {
+            return;
+        }
+
+        throw ValidationException::withMessages([
+            $errorKey => $errorKey === 'confirm'
+                ? __('Ce groupe est dans une restitution lancée. Il ne peut plus être effacé.')
+                : __('Ce sujet est lié à une restitution lancée. Il ne peut plus être modifié.'),
+        ]);
     }
 
     private function confirm(Request $request, string $message): void

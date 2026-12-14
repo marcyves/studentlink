@@ -11,12 +11,14 @@ use App\Http\Controllers\Professor\GradeExportController;
 use App\Http\Controllers\Professor\LocaleController as ProfessorLocaleController;
 use App\Http\Controllers\Professor\ProjectController as ProfessorProjectController;
 use App\Http\Controllers\Professor\ProjectSubjectController as ProfessorProjectSubjectController;
+use App\Http\Controllers\Professor\RestitutionController as ProfessorRestitutionController;
 use App\Http\Controllers\Professor\RubricController as ProfessorRubricController;
 use App\Http\Controllers\ProfessorAccessRequestController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\Student\DashboardController as StudentDashboardController;
 use App\Http\Controllers\Student\GroupChatController;
 use App\Http\Controllers\Student\PeerEvaluationController;
+use App\Http\Controllers\Student\RestitutionSubjectController;
 use App\Http\Controllers\Student\SubmissionController as StudentSubmissionController;
 use App\Services\EmailDomainService;
 use Illuminate\Support\Facades\Route;
@@ -51,6 +53,8 @@ Route::middleware(['auth', 'verified', 'student'])->prefix('student')->name('stu
         ->name('groups.submission.store');
     Route::post('/groups/{group}/submission/change-request', [StudentSubmissionController::class, 'requestChange'])
         ->name('groups.submission.change-request');
+    Route::get('/restitutions/{pair}/subject', [RestitutionSubjectController::class, 'download'])
+        ->name('restitutions.subject');
     Route::get('/evaluations', [PeerEvaluationController::class, 'index'])->name('evaluations.index');
     Route::get('/evaluations/{evaluation}', [PeerEvaluationController::class, 'show'])->name('evaluations.show');
     Route::put('/evaluations/{evaluation}', [PeerEvaluationController::class, 'update'])->name('evaluations.update');
@@ -91,6 +95,12 @@ Route::middleware(['auth', 'verified', 'professor'])->prefix('professor')->name(
         ->name('projects.groups.subject.destroy');
     Route::get('/projects/{project}/groups/{group}/subject', [ProfessorProjectSubjectController::class, 'downloadGroupSubject'])
         ->name('projects.groups.subject.download');
+    Route::get('/projects/{project}/restitution', [ProfessorRestitutionController::class, 'edit'])
+        ->name('restitutions.edit');
+    Route::put('/projects/{project}/restitution', [ProfessorRestitutionController::class, 'update'])
+        ->name('restitutions.update');
+    Route::post('/projects/{project}/restitution/launch', [ProfessorRestitutionController::class, 'launch'])
+        ->name('restitutions.launch');
     Route::get('/projects/{project}/rubric', [ProfessorRubricController::class, 'edit'])->name('rubrics.edit');
     Route::put('/projects/{project}/rubric', [ProfessorRubricController::class, 'update'])->name('rubrics.update');
     Route::get('/projects/{project}/export', GradeExportController::class)->name('grades.export');

@@ -3,6 +3,8 @@
 namespace App\Models;
 
 use App\Enums\DeliverableType;
+use App\Enums\EvaluationType;
+use App\Enums\RubricKind;
 use App\Enums\SubjectMode;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -52,7 +54,36 @@ class Project extends Model
 
     public function rubric(): HasOne
     {
-        return $this->hasOne(Rubric::class);
+        return $this->hasOne(Rubric::class)->where('kind', RubricKind::Peer->value);
+    }
+
+    public function rubrics(): HasMany
+    {
+        return $this->hasMany(Rubric::class);
+    }
+
+    public function rubricFor(EvaluationType $type): ?Rubric
+    {
+        $kind = match ($type) {
+            EvaluationType::Consultant => RubricKind::Consultant,
+            EvaluationType::Direction => RubricKind::Direction,
+            default => RubricKind::Peer,
+        };
+
+        if ($this->relationLoaded('rubrics')) {
+            return $this->rubrics->first(fn (Rubric $rubric) => $rubric->kind === $kind);
+        }
+
+        if ($kind === RubricKind::Peer) {
+            return $this->rubric;
+        }
+
+        return $this->rubrics()->where('kind', $kind->value)->first();
+    }
+
+    public function restitutionPlan(): HasOne
+    {
+        return $this->hasOne(RestitutionPlan::class);
     }
 
     public function peerEvaluations(): HasMany

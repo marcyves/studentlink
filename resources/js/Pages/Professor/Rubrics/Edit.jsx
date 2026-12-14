@@ -5,7 +5,7 @@ import ProfessorLayout from '@/Layouts/ProfessorLayout';
 import { useT } from '@/i18n';
 import { Head, Link, useForm } from '@inertiajs/react';
 
-export default function Edit({ project, rubric }) {
+export default function Edit({ project, rubric, restitutionActive = false }) {
     const t = useT();
     const { data, setData, put, processing, errors } = useForm({
         name: rubric.name,
@@ -55,6 +55,18 @@ export default function Edit({ project, rubric }) {
             <p className="mb-6 text-sm text-on-surface/60">
                 {project.course} · {project.title}
             </p>
+
+            {restitutionActive && (
+                <p className="mb-6 border-l-4 border-primary-container pl-3 text-sm text-on-surface/80">
+                    {t('Cette grille sert à l\'évaluation intra-groupe. Les grilles A et B de la restitution se règlent à part.')}{' '}
+                    <Link
+                        href={route('professor.restitutions.edit', project.id)}
+                        className="font-semibold underline decoration-rose underline-offset-2"
+                    >
+                        {t('Restitution')}
+                    </Link>
+                </p>
+            )}
 
             <form
                 onSubmit={(e) => {

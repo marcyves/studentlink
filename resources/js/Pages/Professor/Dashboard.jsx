@@ -1426,6 +1426,20 @@ export default function Dashboard({ courses, deliverableTypes }) {
                                         <DeleteProjectControl project={project} />
                                     </div>
                                 </div>
+                                {project.subject_mode === 'per_group' && (
+                                    <Link
+                                        href={route('professor.restitutions.edit', project.id)}
+                                        className="sl-btn-secondary"
+                                    >
+                                        <Icon name="co_present" className="text-base" />
+                                        {t('Restitution')}
+                                        {project.restitution?.label && (
+                                            <span className="opacity-80">
+                                                ({project.restitution.label})
+                                            </span>
+                                        )}
+                                    </Link>
+                                )}
                                 <Link
                                     href={route('professor.rubrics.edit', project.id)}
                                     className="sl-btn"

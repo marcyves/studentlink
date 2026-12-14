@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Professor;
 
 use App\Enums\DeliverableType;
+use App\Enums\SubjectMode;
 use App\Http\Controllers\Controller;
 use App\Models\Course;
 use App\Models\Group;
@@ -25,6 +26,7 @@ class DashboardController extends Controller
                 'projects.groups.members',
                 'projects.groups.submission',
                 'projects.rubric.criteria',
+                'projects.restitutionPlan',
             ])
             ->get();
 
@@ -71,6 +73,12 @@ class DashboardController extends Controller
                             'name' => $project->rubric->name,
                             'criteria_count' => $project->rubric->criteria->count(),
                         ] : null,
+                        'restitution' => $project->subjectMode() === SubjectMode::PerGroup
+                            ? [
+                                'status' => $project->restitutionPlan?->status->value,
+                                'label' => $project->restitutionPlan?->status->label(),
+                            ]
+                            : null,
                         'groups' => $project->groups->sortBy('id')->values()->map(fn (Group $group) => [
                             'id' => $group->id,
                             'name' => $group->name,
