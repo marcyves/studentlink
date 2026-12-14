@@ -10,49 +10,62 @@ use App\Models\Group;
 use App\Models\Submission;
 use App\Rules\YoutubeUrl;
 use App\Services\CourseActivityRecorder;
+use App\Services\GroupDeliverableService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
-use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\DB;
 
 class SubmissionController extends Controller
 {
-    public function __construct(private CourseActivityRecorder $activities) {}
+    public function __construct(
+        private CourseActivityRecorder $activities,
+        private GroupDeliverableService $deliverables,
+    ) {}
 
     public function store(Request $request, Group $group): RedirectResponse
     {
-        $group->load('project', 'submission');
+        $group->load('project');
 
         if (! $group->members()->where('users.id', $request->user()->id)->exists()) {
             abort(403);
         }
 
-        if ((int) $group->created_by !== (int) $request->user()->id) {
-            abort(403, __('Seul le créateur du groupe peut déposer le livrable.'));
-        }
-
         $type = $group->project->deliverable_type ?? DeliverableType::None;
         $validated = $this->validateForType($request, $type);
 
-        $submission = $group->submission ?? $group->submission()->create([
-            'status' => SubmissionStatus::Pending,
-        ]);
+        DB::transaction(function () use ($request, $group, $type, $validated) {
+            $submission = $this->deliverables->lockCurrentForPost($group);
 
-        $this->fillContent($submission, $group, $type, $request, $validated);
+            $this->fillContent($submission, $group, $type, $request, $validated);
 
-        $submission->status = SubmissionStatus::Submitted;
-        $submission->submitted_at = now();
-        $submission->save();
+            $submission->status = SubmissionStatus::Submitted;
+            $submission->submitted_by = $request->user()->id;
+            $submission->submitted_at = now();
+            $submission->save();
 
-        $group->loadMissing('project.course');
-        $this->activities->record(
-            $request->user(),
-            $group->project->course,
-            CourseActivityAction::SubmittedDeliverable,
-            $group->project->title,
-        );
+            $group->loadMissing('project.course');
+            $this->activities->record(
+                $request->user(),
+                $group->project->course,
+                CourseActivityAction::SubmittedDeliverable,
+                $group->project->title,
+            );
+        });
 
         return back()->with('success', __('Livrable enregistré.'));
+    }
+
+    public function requestChange(Request $request, Group $group): RedirectResponse
+    {
+        $archived = $this->deliverables->requestChange($request->user(), $group);
+
+        return back()->with(
+            'success',
+            $archived
+                ? __('Le livrable a été archivé. Le groupe peut en déposer un nouveau.')
+                : __('Votre demande de changement a été enregistrée.'),
+        );
     }
 
     /**
@@ -106,12 +119,7 @@ class SubmissionController extends Controller
         if ($type->storesFile()) {
             /** @var UploadedFile $file */
             $file = $request->file('file');
-            $previous = $submission->file_path;
             $path = $file->store('submissions/'.$group->id, 'public');
-
-            if (is_string($previous) && $previous !== '' && $previous !== $path) {
-                Storage::disk('public')->delete($previous);
-            }
 
             $submission->fill([
                 'url' => null,
@@ -120,10 +128,6 @@ class SubmissionController extends Controller
             ]);
 
             return;
-        }
-
-        if (is_string($submission->file_path) && $submission->file_path !== '') {
-            Storage::disk('public')->delete($submission->file_path);
         }
 
         $submission->fill([

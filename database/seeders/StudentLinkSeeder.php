@@ -83,7 +83,11 @@ class StudentLinkSeeder extends Seeder
         ]);
         $groupA->submission()->firstOrCreate(
             ['group_id' => $groupA->id],
-            ['status' => 'submitted', 'submitted_at' => now()],
+            [
+                'status' => 'submitted',
+                'submitted_at' => now(),
+                'submitted_by' => $students[0]->id,
+            ],
         );
 
         $groupB = Group::firstOrCreate(

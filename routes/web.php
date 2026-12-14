@@ -46,6 +46,8 @@ Route::middleware(['auth', 'verified', 'student'])->prefix('student')->name('stu
     Route::post('/groups/{group}/leave', [StudentDashboardController::class, 'leaveGroup'])->name('groups.leave');
     Route::post('/groups/{group}/submission', [StudentSubmissionController::class, 'store'])
         ->name('groups.submission.store');
+    Route::post('/groups/{group}/submission/change-request', [StudentSubmissionController::class, 'requestChange'])
+        ->name('groups.submission.change-request');
     Route::get('/evaluations', [PeerEvaluationController::class, 'index'])->name('evaluations.index');
     Route::get('/evaluations/{evaluation}', [PeerEvaluationController::class, 'show'])->name('evaluations.show');
     Route::put('/evaluations/{evaluation}', [PeerEvaluationController::class, 'update'])->name('evaluations.update');

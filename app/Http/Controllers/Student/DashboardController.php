@@ -13,6 +13,7 @@ use App\Models\Project;
 use App\Models\User;
 use App\Services\CourseActivityRecorder;
 use App\Services\EmailDomainService;
+use App\Services\GroupDeliverableService;
 use App\Support\DeliverablePresenter;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -28,6 +29,7 @@ class DashboardController extends Controller
         private EmailDomainService $emailDomains,
         private DeliverablePresenter $deliverables,
         private CourseActivityRecorder $activities,
+        private GroupDeliverableService $groupDeliverables,
     ) {}
 
     public function index(): Response
@@ -176,6 +178,7 @@ class DashboardController extends Controller
                 CourseActivityAction::LeftGroup,
                 $group->name,
             );
+            $this->groupDeliverables->archiveIfUnanimous($group);
         });
 
         return back()->with('success', __('Vous avez quitté « :name ».', ['name' => $group->name]));
@@ -190,7 +193,8 @@ class DashboardController extends Controller
             ->with([
                 'project.course',
                 'members',
-                'submission',
+                'submission.submitter',
+                'submission.changeRequests',
                 'creator',
             ])
             ->orderBy('groups.name')
@@ -290,8 +294,8 @@ class DashboardController extends Controller
             'id' => $group->id,
             'name' => $group->name,
             'invite_code' => $group->invite_code,
-            'can_submit' => (int) $group->created_by === (int) $user->id,
             'creator_name' => $group->creator?->name,
+            ...$this->groupDeliverables->replacementState($group, $user),
             'project' => [
                 'id' => $group->project->id,
                 'title' => $group->project->title,

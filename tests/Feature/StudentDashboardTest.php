@@ -399,7 +399,8 @@ class StudentDashboardTest extends TestCase
                 ->where('groups.0.project.title', 'Étude de cas')
                 ->where('groups.0.project.course', "Systèmes d'information")
                 ->where('groups.0.submission.label', 'En cours')
-                ->where('groups.0.can_submit', false)
+                ->where('groups.0.can_submit', true)
+                ->where('groups.0.can_request_change', false)
                 ->where('groups.0.creator_name', 'Léa')
                 ->where('groups.0.deliverable.submitted', false)
                 ->where('groups.0.deliverable.message', $pending));
@@ -414,11 +415,14 @@ class StudentDashboardTest extends TestCase
                 ->where('groups.0.project.title', 'Étude de cas')
                 ->where('groups.0.submission.label', 'En cours')
                 ->where('groups.0.can_submit', true)
+                ->where('groups.0.can_request_change', false)
                 ->where('groups.0.deliverable.message', $pending));
 
         $group->submission->update([
             'status' => SubmissionStatus::Submitted,
             'url' => 'https://example.com/livrable',
+            'submitted_by' => $creator->id,
+            'submitted_at' => now(),
         ]);
 
         $this->actingAs($member)
@@ -427,6 +431,9 @@ class StudentDashboardTest extends TestCase
             ->assertInertia(fn (Assert $page) => $page
                 ->where('groups.0.submission.label', 'Rendu')
                 ->where('groups.0.can_submit', false)
+                ->where('groups.0.can_request_change', true)
+                ->where('groups.0.is_poster', false)
+                ->where('groups.0.poster_name', 'Léa')
                 ->where('groups.0.deliverable.submitted', true)
                 ->where('groups.0.deliverable.link', 'https://example.com/livrable')
                 ->where('groups.0.deliverable.message', null));
@@ -436,7 +443,9 @@ class StudentDashboardTest extends TestCase
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->where('groups.0.submission.label', 'Rendu')
-                ->where('groups.0.can_submit', true)
+                ->where('groups.0.can_submit', false)
+                ->where('groups.0.is_poster', true)
+                ->where('groups.0.can_request_change', false)
                 ->where('groups.0.deliverable.link', 'https://example.com/livrable'));
     }
 
@@ -477,8 +486,10 @@ class StudentDashboardTest extends TestCase
             $this->assertArrayHasKey('Groupes', $translations);
             $this->assertArrayHasKey("Aucun projet n'attend de groupe.", $translations);
             $this->assertArrayHasKey('Mes cours', $translations);
-            $this->assertArrayHasKey('Un livrable est attendu. Seul :name peut le déposer.', $translations);
-            $this->assertArrayHasKey('Le livrable est déposé. Seul :name peut le remplacer.', $translations);
+            $this->assertArrayHasKey('Demander un changement', $translations);
+            $this->assertArrayHasKey('Un livrable est déjà déposé pour ce groupe.', $translations);
+            $this->assertArrayHasKey('Vous êtes seul dans le groupe : ce livrable ne peut pas être annulé.', $translations);
+            $this->assertNotSame('', $translations['Demander un changement']);
             $this->assertNotSame('', $translations['Créer ou rejoindre un groupe']);
             $this->assertNotSame('', $translations['Groupes']);
             $this->assertNotSame('', $translations["Aucun projet n'attend de groupe."]);
