@@ -16,6 +16,8 @@ class Group extends Model
         'created_by',
         'name',
         'invite_code',
+        'subject_file_path',
+        'subject_original_name',
     ];
 
     protected static function booted(): void

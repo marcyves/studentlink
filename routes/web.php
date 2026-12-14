@@ -10,6 +10,7 @@ use App\Http\Controllers\Professor\CourseController as ProfessorCourseController
 use App\Http\Controllers\Professor\GradeExportController;
 use App\Http\Controllers\Professor\LocaleController as ProfessorLocaleController;
 use App\Http\Controllers\Professor\ProjectController as ProfessorProjectController;
+use App\Http\Controllers\Professor\ProjectSubjectController as ProfessorProjectSubjectController;
 use App\Http\Controllers\Professor\RubricController as ProfessorRubricController;
 use App\Http\Controllers\ProfessorAccessRequestController;
 use App\Http\Controllers\ProfileController;
@@ -43,6 +44,8 @@ Route::middleware(['auth', 'verified', 'student'])->prefix('student')->name('stu
     Route::get('/groups', [StudentDashboardController::class, 'groups'])->name('groups.index');
     Route::post('/groups', [StudentDashboardController::class, 'storeGroup'])->name('groups.store');
     Route::post('/groups/join', [StudentDashboardController::class, 'joinGroup'])->name('groups.join');
+    Route::post('/groups/assigned', [StudentDashboardController::class, 'joinAssignedGroup'])->name('groups.join-assigned');
+    Route::get('/groups/{group}/subject', [StudentDashboardController::class, 'downloadSubject'])->name('groups.subject');
     Route::post('/groups/{group}/leave', [StudentDashboardController::class, 'leaveGroup'])->name('groups.leave');
     Route::post('/groups/{group}/submission', [StudentSubmissionController::class, 'store'])
         ->name('groups.submission.store');
@@ -70,6 +73,22 @@ Route::middleware(['auth', 'verified', 'professor'])->prefix('professor')->name(
     Route::delete('/projects/{project}', [ProfessorProjectController::class, 'destroy'])->name('projects.destroy');
     Route::put('/projects/{project}/deliverable', [ProfessorProjectController::class, 'updateDeliverable'])
         ->name('projects.deliverable.update');
+    Route::post('/projects/{project}/subject', [ProfessorProjectSubjectController::class, 'storeProjectSubject'])
+        ->name('projects.subject.store');
+    Route::delete('/projects/{project}/subject', [ProfessorProjectSubjectController::class, 'destroyProjectSubject'])
+        ->name('projects.subject.destroy');
+    Route::get('/projects/{project}/subject', [ProfessorProjectSubjectController::class, 'downloadProjectSubject'])
+        ->name('projects.subject.download');
+    Route::post('/projects/{project}/groups', [ProfessorProjectSubjectController::class, 'storeGroup'])
+        ->name('projects.groups.store');
+    Route::delete('/projects/{project}/groups/{group}', [ProfessorProjectSubjectController::class, 'destroyGroup'])
+        ->name('projects.groups.destroy');
+    Route::post('/projects/{project}/groups/{group}/subject', [ProfessorProjectSubjectController::class, 'storeGroupSubject'])
+        ->name('projects.groups.subject.store');
+    Route::delete('/projects/{project}/groups/{group}/subject', [ProfessorProjectSubjectController::class, 'destroyGroupSubject'])
+        ->name('projects.groups.subject.destroy');
+    Route::get('/projects/{project}/groups/{group}/subject', [ProfessorProjectSubjectController::class, 'downloadGroupSubject'])
+        ->name('projects.groups.subject.download');
     Route::get('/projects/{project}/rubric', [ProfessorRubricController::class, 'edit'])->name('rubrics.edit');
     Route::put('/projects/{project}/rubric', [ProfessorRubricController::class, 'update'])->name('rubrics.update');
     Route::get('/projects/{project}/export', GradeExportController::class)->name('grades.export');

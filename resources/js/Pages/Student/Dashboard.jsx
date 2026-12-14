@@ -1,5 +1,6 @@
 import DeliverablePreview from '@/Components/DeliverablePreview';
 import FlashMessage from '@/Components/FlashMessage';
+import Icon from '@/Components/Icon';
 import InputError from '@/Components/InputError';
 import InputLabel from '@/Components/InputLabel';
 import PrimaryButton from '@/Components/PrimaryButton';
@@ -98,6 +99,41 @@ function GroupSubmissionForm({ group }) {
 
             <PrimaryButton disabled={processing}>{submitLabel(type, t)}</PrimaryButton>
         </form>
+    );
+}
+
+function SubjectFile({ group }) {
+    const t = useT();
+    const subject = group.subject;
+
+    if (!subject || (!subject.available && subject.mode !== 'per_group')) {
+        return null;
+    }
+
+    const perGroup = subject.mode === 'per_group';
+
+    return (
+        <div className="mt-3 rounded-studentlink border border-primary-container/15 bg-surface-container/40 p-3">
+            <p className="flex items-center gap-1 text-xs font-semibold uppercase tracking-wide text-on-surface/50">
+                <Icon name="description" className="text-base" />
+                {perGroup ? t('Sujet du groupe') : t('Sujet du projet')}
+            </p>
+            {subject.available ? (
+                <a
+                    href={subject.url}
+                    className="mt-1 inline-flex items-center gap-1 text-sm font-medium text-primary-container hover:underline"
+                >
+                    <Icon name="download" className="text-base" />
+                    {subject.name || t('Télécharger le sujet')}
+                </a>
+            ) : (
+                <p className="mt-1 text-sm text-on-surface/60">
+                    {perGroup
+                        ? t("Le professeur n'a pas encore déposé le sujet de ce groupe.")
+                        : t("Le professeur n'a pas encore déposé le sujet.")}
+                </p>
+            )}
+        </div>
     );
 }
 
@@ -238,6 +274,7 @@ export default function Dashboard({ groups, stats }) {
                                     {t('Quitter le groupe')}
                                 </button>
                             </div>
+                            <SubjectFile group={group} />
                             {group.deliverable && (
                                 <div className="mt-3">
                                     <DeliverablePreview deliverable={group.deliverable} />

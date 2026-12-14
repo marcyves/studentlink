@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\DeliverableType;
+use App\Enums\SubjectMode;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -15,6 +16,9 @@ class Project extends Model
         'title',
         'description',
         'deliverable_type',
+        'subject_mode',
+        'subject_file_path',
+        'subject_original_name',
         'starts_at',
         'ends_at',
     ];
@@ -23,9 +27,15 @@ class Project extends Model
     {
         return [
             'deliverable_type' => DeliverableType::class,
+            'subject_mode' => SubjectMode::class,
             'starts_at' => 'datetime',
             'ends_at' => 'datetime',
         ];
+    }
+
+    public function subjectMode(): SubjectMode
+    {
+        return $this->subject_mode ?? SubjectMode::Shared;
     }
 
     public function course(): BelongsTo
