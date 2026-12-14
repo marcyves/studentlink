@@ -550,5 +550,6 @@
     "La note est un entier de 1 à :max.": "La nota es un entero de 1 a :max.",
     "Manche :round · :team": "Manga :round · :team",
     "Ce groupe est dans une restitution lancée. Il ne peut plus être effacé.": "Este grupo está en una restitución lanzada. Ya no se puede borrar.",
-    "Ce sujet est lié à une restitution lancée. Il ne peut plus être modifié.": "Este tema está ligado a una restitución lanzada. Ya no se puede modificar."
+    "Ce sujet est lié à une restitution lancée. Il ne peut plus être modifié.": "Este tema está ligado a una restitución lanzada. Ya no se puede modificar.",
+    "Voir le livrable": "Ver la entrega"
 }

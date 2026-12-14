@@ -550,5 +550,6 @@
     "La note est un entier de 1 à :max.": "The score is a whole number from 1 to :max.",
     "Manche :round · :team": "Round :round · :team",
     "Ce groupe est dans une restitution lancée. Il ne peut plus être effacé.": "This group is in a launched restitution. It can no longer be deleted.",
-    "Ce sujet est lié à une restitution lancée. Il ne peut plus être modifié.": "This subject belongs to a launched restitution. It can no longer be changed."
+    "Ce sujet est lié à une restitution lancée. Il ne peut plus être modifié.": "This subject belongs to a launched restitution. It can no longer be changed.",
+    "Voir le livrable": "View the deliverable"
 }

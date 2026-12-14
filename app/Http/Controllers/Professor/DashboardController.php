@@ -8,13 +8,18 @@ use App\Http\Controllers\Controller;
 use App\Models\Course;
 use App\Models\Group;
 use App\Models\Project;
+use App\Models\User;
+use App\Support\DeliverablePresenter;
 use App\Support\HtmlDescription;
 use App\Support\PeerScoreSignal;
+use Collator;
 use Inertia\Inertia;
 use Inertia\Response;
 
 class DashboardController extends Controller
 {
+    public function __construct(private DeliverablePresenter $deliverables) {}
+
     public function index(): Response
     {
         $professor = auth()->user();
@@ -84,6 +89,8 @@ class DashboardController extends Controller
                             'name' => $group->name,
                             'invite_code' => $group->invite_code,
                             'members_count' => $group->members->count(),
+                            'members' => $this->memberRoster($group),
+                            'deliverable' => $this->deliverables->present($project, $group->submission),
                             'submission_status' => $group->submission?->status->value,
                             'submission_label' => $group->submission?->status->label(),
                             'subject_share' => filled($group->subject_file_path)
@@ -112,5 +119,51 @@ class DashboardController extends Controller
             'courses' => $courses,
             'deliverableTypes' => DeliverableType::options(),
         ]);
+    }
+
+    /**
+     * @return list<array{id: int, name: string}>
+     */
+    private function memberRoster(Group $group): array
+    {
+        return $group->members
+            ->sort(function (User $left, User $right): int {
+                $byName = $this->compareMemberNames($left->name, $right->name);
+
+                return $byName !== 0 ? $byName : $left->id <=> $right->id;
+            })
+            ->values()
+            ->map(fn (User $member) => [
+                'id' => $member->id,
+                'name' => $member->name,
+            ])
+            ->all();
+    }
+
+    private function compareMemberNames(string $left, string $right): int
+    {
+        $collator = $this->nameCollator();
+
+        if ($collator instanceof Collator) {
+            $result = $collator->compare($left, $right);
+
+            if (is_int($result)) {
+                return $result;
+            }
+        }
+
+        return strnatcasecmp($left, $right);
+    }
+
+    private function nameCollator(): ?Collator
+    {
+        static $collator;
+
+        if ($collator === null) {
+            $created = class_exists(Collator::class) ? Collator::create('fr_FR') : null;
+            $collator = $created instanceof Collator ? $created : false;
+        }
+
+        return $collator instanceof Collator ? $collator : null;
     }
 }
