@@ -870,10 +870,6 @@ function subjectCohorts(groups) {
     return cohorts;
 }
 
-function subjectDocumentSettled(project, available) {
-    return available && project.groups.length > 0;
-}
-
 function SubjectTrashButton({ label, onClick }) {
     return (
         <button
@@ -911,7 +907,6 @@ function ProjectSubjectPanel({ project }) {
     const [confirmDelete, setConfirmDelete] = useState(false);
     const [inputKey, setInputKey] = useState(0);
     const available = Boolean(project.subject?.available);
-    const settled = subjectDocumentSettled(project, available);
     const removeLabel = t('Effacer le sujet');
 
     const upload = (e) => {
@@ -939,16 +934,16 @@ function ProjectSubjectPanel({ project }) {
                 <SubjectDocumentRow
                     href={project.subject.url}
                     name={project.subject.name || t('Télécharger le sujet')}
-                    onRemove={settled ? () => setConfirmDelete(true) : null}
+                    onRemove={() => setConfirmDelete(true)}
                     removeLabel={removeLabel}
                 />
             )}
-            {!settled && (
+            {!available && (
                 <form onSubmit={upload} className="mt-3 flex flex-wrap items-end gap-3">
                     <div className="min-w-[12rem] flex-1">
                         <InputLabel
                             htmlFor={`subject-file-${project.id}`}
-                            value={available ? t('Remplacer le sujet') : t('Fichier du sujet')}
+                            value={t('Fichier du sujet')}
                         />
                         <input
                             key={inputKey}
@@ -963,17 +958,7 @@ function ProjectSubjectPanel({ project }) {
                         </p>
                         <InputError message={data.subject ? errors.subject : ''} className="mt-2" />
                     </div>
-                    <PrimaryButton disabled={processing}>
-                        {available ? t('Remplacer') : t('Déposer le sujet')}
-                    </PrimaryButton>
-                    {available && (
-                        <IconAction
-                            label={removeLabel}
-                            icon="delete"
-                            tone="danger"
-                            onClick={() => setConfirmDelete(true)}
-                        />
-                    )}
+                    <PrimaryButton disabled={processing}>{t('Déposer le sujet')}</PrimaryButton>
                 </form>
             )}
             <Modal show={confirmDelete} maxWidth="md" onClose={() => setConfirmDelete(false)}>
@@ -1108,7 +1093,6 @@ function GroupSubjectForm({ project, group, cohortSize = 1 }) {
     const [confirmDelete, setConfirmDelete] = useState(false);
     const [inputKey, setInputKey] = useState(0);
     const available = Boolean(group.subject?.available);
-    const settled = subjectDocumentSettled(project, available);
     const removeLabel = t('Effacer le sujet');
 
     const upload = (e) => {
@@ -1140,16 +1124,13 @@ function GroupSubjectForm({ project, group, cohortSize = 1 }) {
                 <SubjectDocumentRow
                     href={group.subject.url}
                     name={group.subject.name || t('Télécharger le sujet')}
-                    onRemove={settled ? () => setConfirmDelete(true) : null}
+                    onRemove={() => setConfirmDelete(true)}
                     removeLabel={removeLabel}
                 />
             )}
-            {!settled && (
+            {!available && (
                 <form onSubmit={upload} className="mt-3 space-y-2">
-                    <InputLabel
-                        htmlFor={`group-subject-${group.id}`}
-                        value={available ? t('Remplacer le sujet') : t('Fichier du sujet')}
-                    />
+                    <InputLabel htmlFor={`group-subject-${group.id}`} value={t('Fichier du sujet')} />
                     <input
                         key={inputKey}
                         id={`group-subject-${group.id}`}
@@ -1162,21 +1143,7 @@ function GroupSubjectForm({ project, group, cohortSize = 1 }) {
                         {t('Taille maximale : :limit Mo.', { limit: maxUploadMegabytes })}
                     </p>
                     <InputError message={data.subject ? errors.subject : ''} className="mt-2" />
-                    <div className="flex flex-wrap items-center gap-3">
-                        <PrimaryButton disabled={processing}>
-                            {available ? t('Remplacer') : t('Déposer le sujet')}
-                        </PrimaryButton>
-                        {available && (
-                            <button
-                                type="button"
-                                onClick={() => setConfirmDelete(true)}
-                                className="inline-flex items-center gap-1 text-sm font-medium text-red-700"
-                            >
-                                <Icon name="delete" className="text-base" />
-                                {removeLabel}
-                            </button>
-                        )}
-                    </div>
+                    <PrimaryButton disabled={processing}>{t('Déposer le sujet')}</PrimaryButton>
                 </form>
             )}
             <Modal show={confirmDelete} maxWidth="md" onClose={() => setConfirmDelete(false)}>
