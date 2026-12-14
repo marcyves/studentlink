@@ -7,7 +7,11 @@ import { Head, Link } from '@inertiajs/react';
 function SetCard({ evaluation }) {
     const t = useT();
     const isInter = evaluation.type === 'inter';
-    const countLabel = isInter
+    const isScale = evaluation.mode === 'scale';
+    const team = (evaluation.targets ?? []).join(', ');
+    const countLabel = isScale
+        ? t('Manche :round', { round: evaluation.round })
+        : isInter
         ? evaluation.target_count > 1
             ? t(':count groupes', { count: evaluation.target_count })
             : t(':count groupe', { count: evaluation.target_count })
@@ -24,13 +28,15 @@ function SetCard({ evaluation }) {
                 <div>
                     <span
                         className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium ${
-                            isInter
+                            isScale
+                                ? 'bg-rose text-white'
+                                : isInter
                                 ? 'bg-cyan text-ink'
                                 : 'bg-ink text-white'
                         }`}
                     >
                         <Icon
-                            name={isInter ? 'groups' : 'person'}
+                            name={isScale ? 'co_present' : isInter ? 'groups' : 'person'}
                             className="text-sm"
                             filled
                         />
@@ -43,6 +49,13 @@ function SetCard({ evaluation }) {
                         {(evaluation.targets ?? []).join(' · ')}
                     </p>
                     <p className="mt-1 text-xs text-on-surface/50">{countLabel}</p>
+                    {isScale && (
+                        <p className="mt-2 text-sm text-on-surface/80">
+                            {evaluation.reviewer_role === 'direction'
+                                ? t('Vous jouez la direction et notez :team.', { team })
+                                : t('Vous présentez et notez la direction de :team.', { team })}
+                        </p>
+                    )}
                 </div>
                 <span
                     className={`shrink-0 rounded-full px-2 py-1 text-xs font-medium ${

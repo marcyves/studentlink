@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Professor;
 
+use App\Enums\SubjectMode;
 use App\Http\Controllers\Controller;
 use App\Models\Project;
 use App\Models\Rubric;
@@ -19,7 +20,7 @@ class RubricController extends Controller
     {
         $this->authorizeProject($project);
 
-        $project->load(['course', 'rubric.criteria']);
+        $project->load(['course', 'rubric.criteria', 'restitutionPlan']);
 
         $rubric = $project->rubric ?? $project->rubric()->create([
             'name' => __('Grille d\'évaluation'),
@@ -33,6 +34,8 @@ class RubricController extends Controller
                 'title' => $project->title,
                 'course' => $project->course->title,
             ],
+            'restitutionActive' => $project->restitutionPlan !== null
+                && $project->subjectMode() === SubjectMode::PerGroup,
             'rubric' => [
                 'id' => $rubric->id,
                 'name' => $rubric->name,

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\RubricKind;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -10,6 +11,7 @@ class Rubric extends Model
 {
     protected $fillable = [
         'project_id',
+        'kind',
         'name',
         'is_active',
     ];
@@ -17,6 +19,7 @@ class Rubric extends Model
     protected function casts(): array
     {
         return [
+            'kind' => RubricKind::class,
             'is_active' => 'boolean',
         ];
     }

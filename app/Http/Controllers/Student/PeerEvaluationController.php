@@ -7,10 +7,12 @@ use App\Enums\EvaluationType;
 use App\Enums\PeerEvaluationStatus;
 use App\Http\Controllers\Controller;
 use App\Models\PeerEvaluation;
+use App\Models\RestitutionPlan;
 use App\Services\CourseActivityRecorder;
 use App\Services\PeerEvaluationSyncService;
 use App\Support\DeliverablePresenter;
 use App\Support\PeerScorePool;
+use App\Support\RestitutionGrids;
 use App\Support\SameSubjectGroups;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -33,15 +35,17 @@ class PeerEvaluationController extends Controller
         $user = auth()->user();
         $this->syncService->syncForUserProjects($user->id);
 
-        $context = SameSubjectGroups::forReviewer(
-            $user->id,
-            $user->groups()->pluck('groups.project_id'),
-        );
+        $projectIds = $user->groups()->pluck('groups.project_id');
+        $context = SameSubjectGroups::forReviewer($user->id, $projectIds);
+        $restitutionProjects = RestitutionPlan::query()
+            ->whereIn('project_id', $projectIds)
+            ->pluck('project_id');
 
         $evaluations = PeerEvaluation::query()
             ->where('reviewer_id', $user->id)
             ->with([
                 'project.rubric.criteria',
+                'restitutionPair',
                 'revieweeGroup.submission',
                 'revieweeGroup.members',
                 'revieweeUser',
@@ -51,6 +55,7 @@ class PeerEvaluationController extends Controller
             ->get()
             ->reject(fn (PeerEvaluation $evaluation) => $this->reviewsSelfOrOwnGroup($evaluation))
             ->reject(fn (PeerEvaluation $evaluation) => $context->blocks($evaluation))
+            ->reject(fn (PeerEvaluation $evaluation) => $this->interClosedByRestitution($evaluation, $restitutionProjects))
             ->map(fn (PeerEvaluation $evaluation) => $this->formatEvaluation(
                 $evaluation,
                 excludedGroups: $evaluation->type === EvaluationType::Inter
@@ -65,7 +70,9 @@ class PeerEvaluationController extends Controller
         return Inertia::render('Student/Evaluations/Index', [
             'pending' => $pending->values(),
             'completed' => $completed->values(),
-            'sameSubjectExclusions' => $context->exclusions(),
+            'sameSubjectExclusions' => collect($context->exclusions())
+                ->reject(fn (array $row) => $restitutionProjects->contains($row['project_id']))
+                ->values(),
             'stats' => [
                 'pending' => $pending->count(),
                 'completed' => $completed->count(),
@@ -77,6 +84,7 @@ class PeerEvaluationController extends Controller
     {
         $this->authorizeEvaluation($evaluation);
         $this->assertNotReviewingSelfOrOwnGroup($evaluation);
+        $this->assertInterStillOpen($evaluation);
 
         $context = SameSubjectGroups::forReviewer(
             (int) $evaluation->reviewer_id,
@@ -85,8 +93,10 @@ class PeerEvaluationController extends Controller
         $this->assertNotReviewingSameSubject($evaluation, $context);
 
         $evaluation->load([
-            'project.rubric.criteria',
+            'project.rubrics.criteria',
             'project.course',
+            'restitutionPair.plan',
+            'restitutionPair.consultantGroup',
             'revieweeGroup.submission',
             'revieweeGroup.members',
             'revieweeUser',
@@ -109,6 +119,7 @@ class PeerEvaluationController extends Controller
     {
         $this->authorizeEvaluation($evaluation);
         $this->assertNotReviewingSelfOrOwnGroup($evaluation);
+        $this->assertInterStillOpen($evaluation);
 
         $context = SameSubjectGroups::forReviewer(
             (int) $evaluation->reviewer_id,
@@ -116,14 +127,18 @@ class PeerEvaluationController extends Controller
         );
         $this->assertNotReviewingSameSubject($evaluation, $context);
 
+        if ($evaluation->type->isRestitution()) {
+            return $this->updateScale($request, $evaluation);
+        }
+
         $set = $this->evaluationSet($evaluation, $context);
 
         if ($set->isEmpty() || $set->every(fn (PeerEvaluation $item) => ! $item->isPending())) {
             return back()->with('success', __('Cette évaluation est déjà enregistrée.'));
         }
 
-        $evaluation->loadMissing('project.rubric.criteria');
-        $criteria = $evaluation->project->rubric?->criteria ?? collect();
+        $evaluation->loadMissing('project.rubrics.criteria');
+        $criteria = $evaluation->project->rubricFor($evaluation->type)?->criteria ?? collect();
 
         if ($criteria->isEmpty()) {
             abort(422, __('Aucune grille de notation configurée pour ce projet.'));
@@ -221,6 +236,78 @@ class PeerEvaluationController extends Controller
             ->with('success', __('Évaluation enregistrée.'));
     }
 
+    private function updateScale(Request $request, PeerEvaluation $evaluation): RedirectResponse
+    {
+        if (! $evaluation->isPending()) {
+            return back()->with('success', __('Cette évaluation est déjà enregistrée.'));
+        }
+
+        $evaluation->loadMissing('project.rubrics.criteria');
+        $criteria = $evaluation->project->rubricFor($evaluation->type)?->criteria ?? collect();
+
+        if ($criteria->isEmpty()) {
+            abort(422, __('Aucune grille de notation configurée pour ce projet.'));
+        }
+
+        $rules = [
+            'scores' => ['required', 'array'],
+            "scores.{$evaluation->id}" => ['required', 'array'],
+        ];
+
+        foreach ($criteria as $criterion) {
+            $rules["scores.{$evaluation->id}.{$criterion->id}"] = [
+                'required',
+                'integer',
+                'min:1',
+                'max:'.RestitutionGrids::SCALE,
+            ];
+        }
+
+        $validated = Validator::make($request->all(), $rules, [
+            "scores.{$evaluation->id}.required" => __('Indiquez une note de 1 à :max pour chaque critère.', [
+                'max' => RestitutionGrids::SCALE,
+            ]),
+            "scores.{$evaluation->id}.*.required" => __('Indiquez une note de 1 à :max pour chaque critère.', [
+                'max' => RestitutionGrids::SCALE,
+            ]),
+            "scores.{$evaluation->id}.*.integer" => __('La note est un entier de 1 à :max.', [
+                'max' => RestitutionGrids::SCALE,
+            ]),
+            "scores.{$evaluation->id}.*.min" => __('La note est un entier de 1 à :max.', [
+                'max' => RestitutionGrids::SCALE,
+            ]),
+            "scores.{$evaluation->id}.*.max" => __('La note est un entier de 1 à :max.', [
+                'max' => RestitutionGrids::SCALE,
+            ]),
+        ])->validate();
+
+        DB::transaction(function () use ($evaluation, $criteria, $validated) {
+            foreach ($criteria as $criterion) {
+                $evaluation->scores()->updateOrCreate(
+                    ['rubric_criterion_id' => $criterion->id],
+                    ['score' => $validated['scores'][$evaluation->id][$criterion->id]],
+                );
+            }
+
+            $evaluation->update([
+                'status' => PeerEvaluationStatus::Completed,
+                'submitted_at' => now(),
+            ]);
+        });
+
+        $evaluation->loadMissing('project.course');
+        $this->activities->record(
+            $request->user(),
+            $evaluation->project->course,
+            CourseActivityAction::SentEvaluation,
+            $evaluation->project->title,
+        );
+
+        return redirect()
+            ->route('student.evaluations.index')
+            ->with('success', __('Évaluation enregistrée.'));
+    }
+
     private function authorizeEvaluation(PeerEvaluation $evaluation): void
     {
         if ($evaluation->reviewer_id !== auth()->id()) {
@@ -248,6 +335,26 @@ class PeerEvaluationController extends Controller
         abort(403, __('Vous ne pouvez pas évaluer un groupe qui a reçu le même sujet.'));
     }
 
+    /**
+     * @param  Collection<int, int>  $restitutionProjects
+     */
+    private function interClosedByRestitution(PeerEvaluation $evaluation, Collection $restitutionProjects): bool
+    {
+        return $evaluation->type === EvaluationType::Inter
+            && $restitutionProjects->contains($evaluation->project_id);
+    }
+
+    private function assertInterStillOpen(PeerEvaluation $evaluation): void
+    {
+        if ($evaluation->type !== EvaluationType::Inter) {
+            return;
+        }
+
+        if (RestitutionPlan::query()->where('project_id', $evaluation->project_id)->exists()) {
+            abort(403, __('Ce projet utilise une restitution. L\'évaluation inter-groupe automatique est fermée.'));
+        }
+    }
+
     private function reviewsSelfOrOwnGroup(PeerEvaluation $evaluation): bool
     {
         if ($evaluation->type === EvaluationType::Intra) {
@@ -264,6 +371,12 @@ class PeerEvaluationController extends Controller
      */
     private function evaluationSet(PeerEvaluation $evaluation, ?SameSubjectGroups $context = null): Collection
     {
+        if ($evaluation->type->isRestitution()) {
+            $evaluation->loadMissing(['revieweeGroup', 'revieweeUser', 'scores', 'project']);
+
+            return collect([$evaluation]);
+        }
+
         $context ??= SameSubjectGroups::forReviewer(
             (int) $evaluation->reviewer_id,
             collect([$evaluation->project_id]),
@@ -294,7 +407,9 @@ class PeerEvaluationController extends Controller
     private function groupIntoSets(Collection $evaluations): Collection
     {
         return $evaluations
-            ->groupBy(fn (array $evaluation) => $evaluation['project']['id'].'-'.$evaluation['type'])
+            ->groupBy(fn (array $evaluation) => ($evaluation['mode'] ?? 'pool') === 'scale'
+                ? 'scale-'.$evaluation['id']
+                : $evaluation['project']['id'].'-'.$evaluation['type'])
             ->map(function (Collection $items) {
                 $first = $items->first();
                 $entry = $items->firstWhere('status', PeerEvaluationStatus::Pending->value) ?? $first;
@@ -306,6 +421,9 @@ class PeerEvaluationController extends Controller
                     'id' => $entry['id'],
                     'type' => $first['type'],
                     'type_label' => $first['type_label'],
+                    'mode' => $first['mode'],
+                    'round' => $first['round'],
+                    'reviewer_role' => $first['reviewer_role'],
                     'status' => $completed
                         ? PeerEvaluationStatus::Completed->value
                         : PeerEvaluationStatus::Pending->value,
@@ -336,6 +454,9 @@ class PeerEvaluationController extends Controller
             'id' => $evaluation->id,
             'type' => $evaluation->type->value,
             'type_label' => $evaluation->type->label(),
+            'mode' => $evaluation->type->isRestitution() ? 'scale' : 'pool',
+            'round' => $evaluation->restitutionPair?->round,
+            'reviewer_role' => $evaluation->type->reviewerRole(),
             'status' => $evaluation->status->value,
             'status_label' => $evaluation->status->label(),
             'target_label' => $this->targetLabel($evaluation),
@@ -349,7 +470,7 @@ class PeerEvaluationController extends Controller
         ];
 
         if ($includeCriteria) {
-            $criteria = $evaluation->project->rubric?->criteria ?? collect();
+            $criteria = $evaluation->project->rubricFor($evaluation->type)?->criteria ?? collect();
             $set ??= collect([$evaluation]);
             $existingScores = $evaluation->scores->keyBy('rubric_criterion_id');
             $targetCount = $set->count();
@@ -382,6 +503,18 @@ class PeerEvaluationController extends Controller
                     $evaluation->revieweeGroup?->submission,
                 );
             }
+
+            $pair = $evaluation->restitutionPair;
+
+            if (
+                $evaluation->type === EvaluationType::Consultant
+                && $pair?->plan?->isLaunched()
+            ) {
+                $data['subject'] = [
+                    'name' => $pair->consultantGroup?->subject_original_name,
+                    'url' => route('student.restitutions.subject', $pair),
+                ];
+            }
         }
 
         return $data;
@@ -389,8 +522,8 @@ class PeerEvaluationController extends Controller
 
     private function targetLabel(PeerEvaluation $evaluation): ?string
     {
-        return $evaluation->type === EvaluationType::Inter
-            ? $evaluation->revieweeGroup?->name
-            : $evaluation->revieweeUser?->name;
+        return $evaluation->type === EvaluationType::Intra
+            ? $evaluation->revieweeUser?->name
+            : $evaluation->revieweeGroup?->name;
     }
 }

@@ -47,6 +47,7 @@ class GradeExportService
                     'reviewer',
                     'revieweeGroup',
                     'revieweeUser',
+                    'restitutionPair',
                     'scores.criterion',
                 ])
                 ->orderBy('id')
@@ -81,9 +82,16 @@ class GradeExportService
      */
     private function writeRawScores($handle, Project $project, PeerEvaluation $evaluation): void
     {
-        $target = $evaluation->type === EvaluationType::Inter
+        $target = $evaluation->type->targetsGroup()
             ? $evaluation->revieweeGroup?->name
             : $evaluation->revieweeUser?->name;
+
+        if ($evaluation->type->isRestitution() && $evaluation->restitutionPair !== null) {
+            $target = __('Manche :round · :team', [
+                'round' => $evaluation->restitutionPair->round,
+                'team' => $target,
+            ]);
+        }
 
         foreach ($evaluation->scores as $score) {
             if ($score->criterion === null) {
@@ -99,7 +107,7 @@ class GradeExportService
                 $score->criterion->label,
                 $score->score,
                 $score->criterion->max_score,
-                $score->criterion->weight,
+                $evaluation->type->isRestitution() ? '—' : $score->criterion->weight,
                 $evaluation->reviewer->name,
                 $evaluation->submitted_at?->format('d/m/Y H:i'),
             ], ';');
@@ -205,7 +213,7 @@ class GradeExportService
 
     private function memberGroupName(Project $project, PeerEvaluation $evaluation): string
     {
-        if ($evaluation->type === EvaluationType::Inter) {
+        if ($evaluation->type->targetsGroup()) {
             return $evaluation->revieweeGroup?->name ?? '—';
         }
 

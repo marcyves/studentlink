@@ -13,18 +13,26 @@ class PeerEvaluationSyncService
 {
     public function syncForProject(Project $project): void
     {
-        $groups = $project->groups()->with('members')->get();
+        $project->load([
+            'groups.members',
+            'restitutionPlan.pairs.consultantGroup.members',
+            'restitutionPlan.pairs.directionGroup.members',
+        ]);
 
-        if ($groups->count() < 1) {
-            return;
-        }
+        $groups = $project->groups;
 
-        foreach ($groups as $reviewerGroup) {
-            foreach ($reviewerGroup->members as $reviewer) {
-                $this->syncIntraEvaluations($project, $reviewerGroup, $reviewer);
-                $this->syncInterEvaluations($project, $reviewerGroup, $reviewer, $groups);
+        if ($groups->count() >= 1) {
+            foreach ($groups as $reviewerGroup) {
+                foreach ($reviewerGroup->members as $reviewer) {
+                    $this->syncIntraEvaluations($project, $reviewerGroup, $reviewer);
+                    if ($project->restitutionPlan === null) {
+                        $this->syncInterEvaluations($project, $reviewerGroup, $reviewer, $groups);
+                    }
+                }
             }
         }
+
+        $this->syncRestitutionEvaluations($project);
     }
 
     public function syncForUserProjects(int $userId): void
@@ -82,6 +90,47 @@ class PeerEvaluationSyncService
                     'status' => PeerEvaluationStatus::Pending,
                 ],
             );
+        }
+    }
+
+    private function syncRestitutionEvaluations(Project $project): void
+    {
+        $plan = $project->restitutionPlan;
+
+        if ($plan === null || ! $plan->isLaunched()) {
+            return;
+        }
+
+        foreach ($plan->pairs as $pair) {
+            foreach ($pair->directionGroup?->members ?? [] as $reviewer) {
+                PeerEvaluation::firstOrCreate(
+                    [
+                        'project_id' => $project->id,
+                        'reviewer_id' => $reviewer->id,
+                        'type' => EvaluationType::Consultant,
+                        'restitution_pair_id' => $pair->id,
+                        'reviewee_group_id' => $pair->consultant_group_id,
+                    ],
+                    [
+                        'status' => PeerEvaluationStatus::Pending,
+                    ],
+                );
+            }
+
+            foreach ($pair->consultantGroup?->members ?? [] as $reviewer) {
+                PeerEvaluation::firstOrCreate(
+                    [
+                        'project_id' => $project->id,
+                        'reviewer_id' => $reviewer->id,
+                        'type' => EvaluationType::Direction,
+                        'restitution_pair_id' => $pair->id,
+                        'reviewee_group_id' => $pair->direction_group_id,
+                    ],
+                    [
+                        'status' => PeerEvaluationStatus::Pending,
+                    ],
+                );
+            }
         }
     }
 }

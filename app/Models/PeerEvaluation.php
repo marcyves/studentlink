@@ -16,6 +16,7 @@ class PeerEvaluation extends Model
         'type',
         'reviewee_group_id',
         'reviewee_user_id',
+        'restitution_pair_id',
         'status',
         'submitted_at',
     ];
@@ -52,6 +53,11 @@ class PeerEvaluation extends Model
     public function revieweeUser(): BelongsTo
     {
         return $this->belongsTo(User::class, 'reviewee_user_id');
+    }
+
+    public function restitutionPair(): BelongsTo
+    {
+        return $this->belongsTo(RestitutionPair::class);
     }
 
     public function scores(): HasMany

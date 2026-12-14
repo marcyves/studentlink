@@ -7,6 +7,32 @@ import StudentLayout from '@/Layouts/StudentLayout';
 import { useT } from '@/i18n';
 import { Head, Link, useForm } from '@inertiajs/react';
 
+function ScalePicker({ name, value, disabled, onChange }) {
+    const selected = Number(value);
+
+    return (
+        <div className="grid grid-cols-4 gap-2">
+            {[1, 2, 3, 4].map((score) => (
+                <button
+                    key={score}
+                    type="button"
+                    name={name}
+                    disabled={disabled}
+                    aria-pressed={selected === score}
+                    onClick={() => onChange(score)}
+                    className={`rounded-studentlink border px-2 py-3 text-sm font-semibold ${
+                        selected === score
+                            ? 'border-rose bg-rose text-white'
+                            : 'border-line bg-card text-on-surface'
+                    } disabled:cursor-not-allowed`}
+                >
+                    {score}
+                </button>
+            ))}
+        </div>
+    );
+}
+
 function errorText(errors) {
     return Object.values(errors)
         .flatMap((error) => (Array.isArray(error) ? error : [error]))
@@ -18,6 +44,7 @@ export default function Show({ evaluation }) {
     const t = useT();
     const targets = evaluation.targets ?? [];
     const criteria = evaluation.criteria ?? [];
+    const isScale = evaluation.mode === 'scale';
     const editableTargets = targets.filter((target) => !target.read_only);
     const readOnly = editableTargets.length === 0;
 
@@ -27,7 +54,11 @@ export default function Show({ evaluation }) {
             Object.fromEntries(
                 criteria.map((criterion) => [
                     criterion.id,
-                    target.scores?.[criterion.id] ?? 0,
+                    isScale
+                        ? (Number(target.scores?.[criterion.id]) > 0
+                            ? Number(target.scores[criterion.id])
+                            : '')
+                        : (target.scores?.[criterion.id] ?? 0),
                 ]),
             ),
         ]),
@@ -38,9 +69,13 @@ export default function Show({ evaluation }) {
     });
 
     const isInter = evaluation.type === 'inter';
-    const pageTitle = isInter
-        ? t('Évaluer les autres groupes')
-        : t('Évaluer vos coéquipiers');
+    const pageTitle = isScale
+        ? evaluation.reviewer_role === 'direction'
+            ? t('Noter la prestation consultante')
+            : t('Noter le jeu de la direction')
+        : isInter
+          ? t('Évaluer les autres groupes')
+          : t('Évaluer vos coéquipiers');
 
     const scoreOf = (target, criterionId) => {
         if (target.read_only) {
@@ -53,8 +88,15 @@ export default function Show({ evaluation }) {
     const used = (criterionId) =>
         targets.reduce((sum, target) => sum + scoreOf(target, criterionId), 0);
 
-    const overBudget = criteria.some(
+    const overBudget = !isScale && criteria.some(
         (criterion) => used(criterion.id) > criterion.pool,
+    );
+    const scaleReady = !isScale || criteria.every((criterion) =>
+        targets.every((target) => {
+            const value = scoreOf(target, criterion.id);
+
+            return value >= 1 && value <= criterion.max_score;
+        }),
     );
 
     const setScore = (targetId, criterionId, value) => {
@@ -70,7 +112,7 @@ export default function Show({ evaluation }) {
     const submit = (e) => {
         e.preventDefault();
 
-        if (readOnly || overBudget) {
+        if (readOnly || overBudget || (isScale && !scaleReady)) {
             return;
         }
 
@@ -95,13 +137,15 @@ export default function Show({ evaluation }) {
             <div className="mb-6 rounded-studentlink border border-line bg-card p-4">
                 <span
                     className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium ${
-                        isInter
-                            ? 'bg-cyan text-ink'
-                            : 'bg-ink text-white'
+                        isScale
+                            ? 'bg-rose text-white'
+                            : isInter
+                              ? 'bg-cyan text-ink'
+                              : 'bg-ink text-white'
                     }`}
                 >
                     <Icon
-                        name={isInter ? 'groups' : 'person'}
+                        name={isScale ? 'co_present' : isInter ? 'groups' : 'person'}
                         className="text-sm"
                         filled
                     />
@@ -111,6 +155,11 @@ export default function Show({ evaluation }) {
                     {pageTitle}
                 </h2>
                 <p className="text-sm text-on-surface/60">{evaluation.project.title}</p>
+                {isScale && (
+                    <p className="mt-2 text-sm text-on-surface/80">
+                        {t('Manche :round', { round: evaluation.round })}
+                    </p>
+                )}
                 {evaluation.project.ends_at && (
                     <p className="mt-2 flex items-center gap-1 text-xs text-on-surface/50">
                         <Icon name="schedule" className="text-sm" />
@@ -118,6 +167,35 @@ export default function Show({ evaluation }) {
                     </p>
                 )}
             </div>
+
+            {isScale && (
+                <p className="mb-4 border-l-4 border-rose pl-3 text-sm text-on-surface/80">
+                    {evaluation.reviewer_role === 'direction'
+                        ? t('Vous jouez la direction. Notez la prestation de :team sur la grille A, de 1 à 4.', {
+                            team: targets.map((target) => target.label).join(', '),
+                        })
+                        : t('Vous présentez. Notez le jeu de la direction de :team sur la grille B, de 1 à 4.', {
+                            team: targets.map((target) => target.label).join(', '),
+                        })}
+                </p>
+            )}
+
+            {isScale && (
+                <p className="mb-4 text-sm text-on-surface/60">
+                    {t('Échelle : 1 absent ou fragile, 2 présent mais incomplet, 3 solide, 4 excellent.')}
+                </p>
+            )}
+
+            {isScale && evaluation.subject && (
+                <a
+                    href={evaluation.subject.url}
+                    className="sl-btn-secondary mb-6"
+                >
+                    <Icon name="download" className="text-base" />
+                    {t('Télécharger le sujet')}
+                    {evaluation.subject.name ? ` · ${evaluation.subject.name}` : ''}
+                </a>
+            )}
 
             {isInter && (
                 <p className="mb-4 border-l-4 border-secondary pl-3 text-sm italic text-on-surface/70">
@@ -137,7 +215,7 @@ export default function Show({ evaluation }) {
                 </p>
             )}
 
-            {!isInter && (
+            {!isInter && !isScale && (
                 <p className="mb-4 border-l-4 border-primary-container pl-3 text-sm italic text-on-surface/70">
                     {t("Évaluez l'implication de chaque coéquipier au sein de votre groupe.")}
                 </p>
@@ -166,7 +244,27 @@ export default function Show({ evaluation }) {
             )}
 
             <form onSubmit={submit} className="space-y-6">
-                {criteria.map((criterion) => {
+                {isScale && criteria.map((criterion) => (
+                    <div
+                        key={criterion.id}
+                        className="space-y-4 rounded-studentlink border border-line bg-card p-4"
+                    >
+                        <h3 className="text-sm font-semibold text-on-surface">
+                            {criterion.label}
+                        </h3>
+                        {targets.map((target) => (
+                            <ScalePicker
+                                key={`${criterion.id}-${target.id}`}
+                                name={`criterion-${criterion.id}-target-${target.id}`}
+                                value={scoreOf(target, criterion.id)}
+                                disabled={target.read_only}
+                                onChange={(value) => setScore(target.id, criterion.id, value)}
+                            />
+                        ))}
+                    </div>
+                ))}
+
+                {!isScale && criteria.map((criterion) => {
                     const left = criterion.pool - used(criterion.id);
 
                     return (
@@ -218,7 +316,11 @@ export default function Show({ evaluation }) {
                     );
                 })}
 
-                {budgetError && (
+                {!isScale && budgetError && (
+                    <p className="text-sm text-red-600">{budgetError}</p>
+                )}
+
+                {isScale && budgetError && (
                     <p className="text-sm text-red-600">{budgetError}</p>
                 )}
 
@@ -232,7 +334,7 @@ export default function Show({ evaluation }) {
 
                 {!readOnly && (
                     <PrimaryButton
-                        disabled={processing || overBudget}
+                        disabled={processing || overBudget || (isScale && !scaleReady)}
                         className="w-full justify-center"
                     >
                         {t("Enregistrer l'évaluation")}
