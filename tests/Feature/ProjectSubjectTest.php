@@ -270,8 +270,10 @@ class ProjectSubjectTest extends TestCase
                 ->has('professorProjects', 1)
                 ->where('professorProjects.0.title', 'Sujets distincts')
                 ->has('professorProjects.0.groups', 2)
+                ->where('professorProjects.0.course', 'Cours')
                 ->where('professorProjects.0.groups.0.name', 'sujet-a')
-                ->where('professorProjects.0.groups.0.has_subject', true))
+                ->missing('professorProjects.0.groups.0.has_subject')
+                ->where('professorProjects.0.has_claimed_groups', false))
             ->assertDontSee('sujet-a.pdf', false)
             ->assertDontSee('subjects/projects', false);
 
@@ -491,6 +493,107 @@ class ProjectSubjectTest extends TestCase
         $this->assertDatabaseHas('groups', ['id' => $talvence[1]->id]);
         $this->assertNull($talvence[1]->fresh()->subject_file_path);
         Storage::disk('local')->assertMissing($talvence[1]->subject_file_path);
+    }
+
+    public function test_claimed_professor_group_leaves_the_list_but_stays_joinable_by_code(): void
+    {
+        $professor = User::factory()->professor()->create();
+        $course = $this->course($professor);
+        $course->update(['title' => 'Logistique']);
+        $project = $this->project($course, SubjectMode::PerGroup);
+        $project->update(['title' => 'Étude Talvence']);
+        $alice = User::factory()->create();
+        $bob = User::factory()->create();
+        $course->students()->attach([$alice->id, $bob->id]);
+
+        $open = Group::create([
+            'project_id' => $project->id,
+            'created_by' => $professor->id,
+            'name' => 'Talvence 1',
+            'invite_code' => 'TALV0001',
+        ]);
+        $taken = Group::create([
+            'project_id' => $project->id,
+            'created_by' => $professor->id,
+            'name' => 'Talvence 2',
+            'invite_code' => 'TALV0002',
+            'subject_file_path' => 'subjects/groups/x/brief.pdf',
+            'subject_original_name' => 'brief.pdf',
+        ]);
+        $taken->members()->attach($alice->id, ['is_leader' => false]);
+
+        $this->actingAs($bob)
+            ->get(route('student.groups.index'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->has('professorProjects', 1)
+                ->where('professorProjects.0.course', 'Logistique')
+                ->where('professorProjects.0.title', 'Étude Talvence')
+                ->has('professorProjects.0.groups', 1)
+                ->where('professorProjects.0.groups.0.id', $open->id)
+                ->where('professorProjects.0.groups.0.name', 'Talvence 1')
+                ->missing('professorProjects.0.groups.0.has_subject')
+                ->where('professorProjects.0.has_claimed_groups', true));
+
+        $this->actingAs($bob)
+            ->from(route('student.groups.index'))
+            ->post(route('student.groups.join-assigned'), ['group_id' => $taken->id])
+            ->assertRedirect(route('student.groups.index'))
+            ->assertSessionHasErrors([
+                'group_id' => 'Ce groupe a déjà un membre. Rejoignez-le avec son code.',
+            ]);
+
+        $this->assertFalse($taken->members()->where('users.id', $bob->id)->exists());
+
+        $this->actingAs($bob)
+            ->post(route('student.groups.join'), ['invite_code' => 'talv0002'])
+            ->assertRedirect()
+            ->assertSessionHas('success', 'Vous avez rejoint « Talvence 2 ».');
+
+        $this->assertTrue($taken->members()->where('users.id', $bob->id)->exists());
+
+        $claire = User::factory()->create();
+        $course->students()->attach($claire->id);
+        $open->members()->attach($claire->id, ['is_leader' => false]);
+
+        $david = User::factory()->create();
+        $course->students()->attach($david->id);
+
+        $this->actingAs($david)
+            ->get(route('student.groups.index'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->has('professorProjects', 1)
+                ->has('professorProjects.0.groups', 0)
+                ->where('professorProjects.0.has_claimed_groups', true));
+
+        $this->actingAs($alice)
+            ->post(route('student.groups.leave', $taken))
+            ->assertRedirect();
+        $this->actingAs($claire)
+            ->post(route('student.groups.leave', $open))
+            ->assertRedirect();
+
+        $this->actingAs($david)
+            ->get(route('student.groups.index'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->has('professorProjects.0.groups', 1)
+                ->where('professorProjects.0.groups.0.name', 'Talvence 1')
+                ->where('professorProjects.0.has_claimed_groups', true));
+
+        $this->actingAs($bob)
+            ->post(route('student.groups.leave', $taken))
+            ->assertRedirect();
+
+        $this->actingAs($david)
+            ->get(route('student.groups.index'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->has('professorProjects.0.groups', 2)
+                ->where('professorProjects.0.groups.0.name', 'Talvence 1')
+                ->where('professorProjects.0.groups.1.name', 'Talvence 2')
+                ->where('professorProjects.0.has_claimed_groups', false));
     }
 
     public function test_student_group_flow_stays_available_on_a_single_subject_project(): void
@@ -726,6 +829,8 @@ class ProjectSubjectTest extends TestCase
                 'Sujets par groupe',
                 'Déposer le sujet',
                 'Le professeur crée les groupes de ce projet.',
+                'Ce groupe a déjà un membre. Rejoignez-le avec son code.',
+                'Les groupes ont déjà un membre. Demandez le code à un partenaire.',
                 "Seul ce groupe voit ce fichier. Ce n'est pas le livrable.",
                 "Tous les groupes de ce projet voient ce fichier. Ce n'est pas le livrable.",
                 "Le serveur a refusé le fichier de sujet avant l'enregistrement. Sa limite d'envoi est trop basse pour ce fichier.",
