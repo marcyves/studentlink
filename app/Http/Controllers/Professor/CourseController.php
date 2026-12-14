@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Course;
 use App\Models\User;
 use App\Services\EmailDomainService;
+use App\Support\HtmlDescription;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -27,7 +28,7 @@ class CourseController extends Controller
 
         $validated = $request->validate([
             'title' => ['required', 'string', 'max:255'],
-            'description' => ['nullable', 'string', 'max:5000'],
+            'description' => ['nullable', 'string', 'max:20000'],
             'code' => ['required', 'string', 'max:32', 'alpha_dash', 'unique:courses,code'],
             'join_code' => ['required', 'string', 'max:12', 'alpha_dash', 'unique:courses,join_code'],
             'allowed_email_domains' => ['prohibited'],
@@ -36,7 +37,7 @@ class CourseController extends Controller
         Course::create([
             'professor_id' => $request->user()->id,
             'title' => $validated['title'],
-            'description' => $validated['description'] ?? null,
+            'description' => HtmlDescription::sanitize($validated['description'] ?? null),
             'code' => $validated['code'],
             'join_code' => $validated['join_code'],
         ]);
@@ -57,7 +58,7 @@ class CourseController extends Controller
 
         $validated = $request->validate([
             'title' => ['required', 'string', 'max:255'],
-            'description' => ['nullable', 'string', 'max:5000'],
+            'description' => ['nullable', 'string', 'max:20000'],
             'code' => [
                 'required',
                 'string',
@@ -76,7 +77,7 @@ class CourseController extends Controller
 
         $course->update([
             'title' => $validated['title'],
-            'description' => $validated['description'] ?? null,
+            'description' => HtmlDescription::sanitize($validated['description'] ?? null),
             'code' => $validated['code'],
             'join_code' => $validated['join_code'],
         ]);

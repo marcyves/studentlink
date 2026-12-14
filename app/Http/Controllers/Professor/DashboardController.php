@@ -39,7 +39,7 @@ class DashboardController extends Controller
                 return [
                     'id' => $course->id,
                     'title' => $course->title,
-                    'description' => $course->description,
+                    'description' => HtmlDescription::sanitize($course->description),
                     'code' => $course->code,
                     'join_code' => $course->join_code,
                     'students_count' => $course->students()->count(),
