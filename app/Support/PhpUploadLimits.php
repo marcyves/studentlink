@@ -2,14 +2,12 @@
 
 namespace App\Support;
 
-use App\Enums\DeliverableType;
-
 /**
  * PHP must accept an upload before Laravel can validate it.
- * The default upload_max_filesize of 2M rejects a subject PDF that this
- * application already allows (up to 10 MiB), and the same limit rejects
- * video deliverables (up to 50 MiB). PHP then reports UPLOAD_ERR_INI_SIZE
- * and Laravel shows "The subject failed to upload."
+ * The default upload_max_filesize of 2M rejects a file before the
+ * administrator's limit (20 MB by default) can run, and Laravel then shows
+ * "The subject failed to upload." The ceiling below stays above the largest
+ * size an administrator is allowed to set.
  */
 final class PhpUploadLimits
 {
@@ -51,15 +49,10 @@ final class PhpUploadLimits
     }
 
     /**
-     * Smallest limit that still accepts every upload the application allows.
+     * Smallest PHP limit that still accepts the largest size an administrator can set.
      */
     public static function minimumBytes(): int
     {
-        $kilobytes = max(
-            10 * 1024,
-            DeliverableType::Video->maxKilobytes() ?? 0,
-        );
-
-        return $kilobytes * 1024;
+        return UploadLimit::MAX_MEGABYTES * 1024 * 1024;
     }
 }

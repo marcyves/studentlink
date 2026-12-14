@@ -514,6 +514,8 @@ class ProjectSubjectTest extends TestCase
                 "Seul ce groupe voit ce fichier. Ce n'est pas le livrable.",
                 "Tous les groupes de ce projet voient ce fichier. Ce n'est pas le livrable.",
                 "Le serveur a refusé le fichier de sujet avant l'enregistrement. Sa limite d'envoi est trop basse pour ce fichier.",
+                'Le fichier de sujet dépasse la taille autorisée (:limit Mo).',
+                'Taille maximale : :limit Mo.',
             ] as $key) {
                 $this->assertArrayHasKey($key, $translations);
                 $this->assertNotSame('', $translations[$key]);

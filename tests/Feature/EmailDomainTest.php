@@ -394,11 +394,13 @@ class EmailDomainTest extends TestCase
             ->assertOk()
             ->assertInertia(fn ($page) => $page
                 ->component('Admin/Settings')
-                ->where('settings.require_registration_domain', true));
+                ->where('settings.require_registration_domain', true)
+                ->where('settings.max_upload_megabytes', 20));
 
         $this->actingAs($admin)
             ->patch(route('admin.settings.update'), [
                 'require_registration_domain' => false,
+                'max_upload_megabytes' => 20,
             ])
             ->assertRedirect();
 

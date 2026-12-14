@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\UploadLimit;
 use Illuminate\Database\Eloquent\Model;
 
 class StudentLinkSetting extends Model
@@ -10,12 +11,14 @@ class StudentLinkSetting extends Model
 
     protected $fillable = [
         'require_registration_domain',
+        'max_upload_megabytes',
     ];
 
     protected function casts(): array
     {
         return [
             'require_registration_domain' => 'boolean',
+            'max_upload_megabytes' => 'integer',
         ];
     }
 
@@ -23,7 +26,10 @@ class StudentLinkSetting extends Model
     {
         return static::query()->firstOrCreate(
             [],
-            ['require_registration_domain' => true],
+            [
+                'require_registration_domain' => true,
+                'max_upload_megabytes' => UploadLimit::DEFAULT_MEGABYTES,
+            ],
         );
     }
 }

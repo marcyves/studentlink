@@ -3,6 +3,7 @@
 namespace App\Http\Middleware;
 
 use App\Enums\InterfaceLocale;
+use App\Support\UploadLimit;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
 
@@ -44,6 +45,7 @@ class HandleInertiaRequests extends Middleware
                 'success' => fn () => $request->session()->get('success'),
                 'error' => fn () => $request->session()->get('error'),
             ],
+            'maxUploadMegabytes' => fn () => UploadLimit::megabytes(),
             'locale' => fn () => app()->getLocale(),
             'locales' => fn () => $request->user()?->isProfessor()
                 ? InterfaceLocale::options()

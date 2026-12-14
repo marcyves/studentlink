@@ -2,6 +2,8 @@
 
 namespace App\Enums;
 
+use App\Support\UploadLimit;
+
 enum DeliverableType: string
 {
     case None = 'none';
@@ -45,9 +47,7 @@ enum DeliverableType: string
     public function maxKilobytes(): ?int
     {
         return match ($this) {
-            self::File => 10 * 1024,
-            self::Image => 8 * 1024,
-            self::Video => 50 * 1024,
+            self::File, self::Image, self::Video => UploadLimit::kilobytes(),
             default => null,
         };
     }

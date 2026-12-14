@@ -8,14 +8,14 @@ import SecondaryButton from '@/Components/SecondaryButton';
 import TextInput from '@/Components/TextInput';
 import StudentLayout from '@/Layouts/StudentLayout';
 import { useT } from '@/i18n';
-import { Head, Link, router, useForm } from '@inertiajs/react';
+import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 
 const deliverableHints = {
     none: "Aucun contenu n'est demandé. Confirmez simplement le rendu.",
-    file: 'Déposez un fichier (10 Mo maximum).',
+    file: 'Déposez un fichier (:limit Mo maximum).',
     link: "Indiquez l'adresse du livrable.",
-    image: 'Déposez une image (8 Mo maximum).',
-    video: 'Déposez une vidéo (50 Mo maximum).',
+    image: 'Déposez une image (:limit Mo maximum).',
+    video: 'Déposez une vidéo (:limit Mo maximum).',
     youtube: "Collez l'URL d'une vidéo YouTube.",
 };
 
@@ -32,6 +32,7 @@ function submitLabel(type, t) {
 
 function GroupSubmissionForm({ group }) {
     const t = useT();
+    const { maxUploadMegabytes } = usePage().props;
     const type = group.project.deliverable_type;
     const submitted = group.submission?.status === 'submitted';
     const uploads = type === 'file' || type === 'image' || type === 'video';
@@ -54,7 +55,9 @@ function GroupSubmissionForm({ group }) {
 
     return (
         <form onSubmit={submit} className="mt-4 space-y-3 border-t border-primary-container/10 pt-3">
-            <p className="text-xs text-on-surface/60">{t(deliverableHints[type])}</p>
+            <p className="text-xs text-on-surface/60">
+                {t(deliverableHints[type], { limit: maxUploadMegabytes })}
+            </p>
 
             {(type === 'link' || type === 'youtube') && (
                 <div>
