@@ -76,6 +76,7 @@ Route::middleware(['auth', 'verified', 'professor'])->prefix('professor')->name(
     Route::patch('/locale', [ProfessorLocaleController::class, 'update'])->name('locale.update');
     Route::get('/courses/{course}/activity', [CourseActivityController::class, 'show'])->name('courses.activity');
     Route::get('/courses/{course}/students', [CourseStudentsController::class, 'show'])->name('courses.students');
+    Route::delete('/courses/{course}/students/{student}', [CourseStudentsController::class, 'destroy'])->name('courses.students.destroy');
     Route::post('/courses/{course}/messages', [CourseStudentsController::class, 'store'])->name('courses.messages.store');
     Route::post('/courses', [ProfessorCourseController::class, 'store'])->name('courses.store');
     Route::put('/courses/{course}', [ProfessorCourseController::class, 'update'])->name('courses.update');

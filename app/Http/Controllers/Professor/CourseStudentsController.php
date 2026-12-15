@@ -13,6 +13,7 @@ use App\Support\FrenchSort;
 use Illuminate\Broadcasting\BroadcastException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
@@ -138,6 +139,41 @@ class CourseStudentsController extends Controller
         ]));
     }
 
+    public function destroy(Request $request, Course $course, User $student): RedirectResponse
+    {
+        abort_unless($course->professor_id === $request->user()->id, 403);
+
+        $request->validate([
+            'confirm' => ['accepted'],
+        ], [
+            'confirm.accepted' => __('Confirmez la suppression du compte.'),
+        ]);
+
+        $name = $student->name;
+
+        DB::transaction(function () use ($course, $student): void {
+            $locked = User::query()->whereKey($student->id)->lockForUpdate()->first();
+
+            if (! $locked instanceof User || ! $this->enrolledStudent($course, $locked)) {
+                throw ValidationException::withMessages([
+                    'confirm' => __('Choisissez un étudiant de ce cours.'),
+                ]);
+            }
+
+            if (! $this->accountHasNoGroup($locked)) {
+                throw ValidationException::withMessages([
+                    'confirm' => __('Cet étudiant a un groupe. Son compte ne peut pas être effacé depuis cette liste.'),
+                ]);
+            }
+
+            DB::table('sessions')->where('user_id', $locked->id)->delete();
+            DB::table('password_reset_tokens')->where('email', $locked->email)->delete();
+            $locked->delete();
+        });
+
+        return back()->with('success', __('Le compte de :name a été effacé.', ['name' => $name]));
+    }
+
     private function broadcastMessage(GroupMessage $message): void
     {
         try {
@@ -154,7 +190,7 @@ class CourseStudentsController extends Controller
      * @return array{
      *     coverage: array{total: int, missing_count: int, everyone_grouped: bool, missing: list<array{id: int, name: string}>},
      *     groups: list<array{id: int, name: string, project: string}>,
-     *     students: list<array{id: int, name: string, email: string, grouped: bool, groups: list<array{id: int, name: string, project: string}>}>,
+     *     students: list<array{id: int, name: string, email: string, grouped: bool, deletable: bool, groups: list<array{id: int, name: string, project: string}>}>,
      *     sections: list<array{key: string, group_id: int|null, name: string|null, project: string|null, ungrouped: bool, student_ids: list<int>}>
      * }
      */
@@ -187,8 +223,10 @@ class CourseStudentsController extends Controller
         }
         unset($memberGroups);
 
+        $blocked = $this->studentsBlockedFromDeletion($course->students->pluck('id'));
+
         $students = $course->students
-            ->map(function (User $student) use ($memberships): array {
+            ->map(function (User $student) use ($memberships, $blocked): array {
                 $studentGroups = $memberships[$student->id] ?? [];
 
                 return [
@@ -196,6 +234,7 @@ class CourseStudentsController extends Controller
                     'name' => $student->name,
                     'email' => $student->email,
                     'grouped' => $studentGroups !== [],
+                    'deletable' => $student->isStudent() && ! isset($blocked[$student->id]),
                     'groups' => array_values($studentGroups),
                 ];
             })
@@ -261,6 +300,49 @@ class CourseStudentsController extends Controller
             'students' => array_values($students),
             'sections' => $sections,
         ];
+    }
+
+    private function enrolledStudent(Course $course, User $student): bool
+    {
+        return $student->isStudent()
+            && $course->students()->whereKey($student->id)->exists();
+    }
+
+    private function accountHasNoGroup(User $student): bool
+    {
+        return $this->studentsBlockedFromDeletion([$student->id]) === [];
+    }
+
+    /**
+     * A student who belongs to a group, or who created one, cannot be removed
+     * from this list: deleting the account would drop that membership or,
+     * through the creator foreign key, the group itself.
+     *
+     * @param  iterable<int, int>  $studentIds
+     * @return array<int, true>
+     */
+    private function studentsBlockedFromDeletion(iterable $studentIds): array
+    {
+        $ids = collect($studentIds)->map(fn ($id) => (int) $id)->filter()->unique()->values();
+
+        if ($ids->isEmpty()) {
+            return [];
+        }
+
+        $blocked = DB::table('group_user')
+            ->whereIn('user_id', $ids)
+            ->pluck('user_id')
+            ->merge(
+                DB::table('groups')->whereIn('created_by', $ids)->pluck('created_by'),
+            );
+
+        $lookup = [];
+
+        foreach ($blocked as $id) {
+            $lookup[(int) $id] = true;
+        }
+
+        return $lookup;
     }
 
     /**

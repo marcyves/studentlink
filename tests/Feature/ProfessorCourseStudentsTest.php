@@ -2,12 +2,19 @@
 
 namespace Tests\Feature;
 
+use App\Enums\CourseActivityAction;
+use App\Enums\EvaluationType;
 use App\Events\GroupMessageSent;
 use App\Models\Course;
+use App\Models\CourseActivity;
+use App\Models\CourseMessage;
 use App\Models\Group;
+use App\Models\GroupMessage;
+use App\Models\PeerEvaluation;
 use App\Models\Project;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Tests\TestCase;
 
@@ -45,13 +52,16 @@ class ProfessorCourseStudentsTest extends TestCase
                 ->where('students.0.name', 'alice bernard')
                 ->where('students.0.email', 'alice@studentlink.test')
                 ->where('students.0.grouped', true)
+                ->where('students.0.deletable', false)
                 ->where('students.0.groups.0.name', 'Équipe Sud')
                 ->where('students.0.groups.0.project', 'Projet Alpha')
                 ->where('students.1.name', 'Chloé Petit')
                 ->where('students.1.grouped', false)
+                ->where('students.1.deletable', true)
                 ->where('students.1.groups', [])
                 ->where('students.2.name', 'Émile Durand')
                 ->where('students.2.grouped', true)
+                ->where('students.2.deletable', false)
                 ->has('students.2.groups', 2)
                 ->where('students.2.groups.0.name', 'Équipe Nord')
                 ->where('students.2.groups.0.project', 'Atelier Bêta')
@@ -59,6 +69,7 @@ class ProfessorCourseStudentsTest extends TestCase
                 ->where('students.2.groups.1.project', 'Projet Alpha')
                 ->where('students.3.name', 'Zoé Martin')
                 ->where('students.3.grouped', false)
+                ->where('students.3.deletable', false)
                 ->where('groups.0.name', 'Équipe Nord')
                 ->where('groups.0.project', 'Atelier Bêta')
                 ->where('groups.1.name', 'Équipe Vide')
@@ -364,6 +375,257 @@ class ProfessorCourseStudentsTest extends TestCase
         ]);
     }
 
+    public function test_professor_deletes_an_ungrouped_student_account_and_removes_access(): void
+    {
+        $roster = $this->roster();
+        $chloe = $roster['chloe'];
+        $email = $chloe->email;
+        $other = $this->courseFor($roster['professor'], 'Autre inscription', 'AUTRE-2', 'AUTRE2');
+        $other->students()->attach($chloe->id);
+        $projectId = Project::query()->where('course_id', $roster['course']->id)->value('id');
+
+        CourseMessage::query()->create([
+            'course_id' => $roster['course']->id,
+            'sender_id' => $roster['professor']->id,
+            'recipient_id' => null,
+            'body' => 'Pour la classe',
+        ]);
+        CourseMessage::query()->create([
+            'course_id' => $roster['course']->id,
+            'sender_id' => $roster['professor']->id,
+            'recipient_id' => $chloe->id,
+            'body' => 'Pour Chloé',
+        ]);
+        CourseActivity::query()->create([
+            'course_id' => $roster['course']->id,
+            'user_id' => $chloe->id,
+            'action' => CourseActivityAction::JoinedCourse,
+        ]);
+        PeerEvaluation::query()->create([
+            'project_id' => $projectId,
+            'reviewer_id' => $chloe->id,
+            'type' => EvaluationType::Inter,
+            'reviewee_user_id' => $roster['alice']->id,
+        ]);
+        $aboutChloe = PeerEvaluation::query()->create([
+            'project_id' => $projectId,
+            'reviewer_id' => $roster['alice']->id,
+            'type' => EvaluationType::Intra,
+            'reviewee_user_id' => $chloe->id,
+        ]);
+        GroupMessage::query()->create([
+            'group_id' => $roster['sud']->id,
+            'user_id' => $chloe->id,
+            'body' => 'Message de Chloé',
+        ]);
+        DB::table('sessions')->insert([
+            'id' => 'session-chloe',
+            'user_id' => $chloe->id,
+            'payload' => 'a',
+            'last_activity' => time(),
+        ]);
+        DB::table('password_reset_tokens')->insert([
+            'email' => $email,
+            'token' => 'token-chloe',
+            'created_at' => now(),
+        ]);
+
+        $this->post('/login', [
+            'email' => $email,
+            'password' => 'password',
+        ])->assertRedirect(route('dashboard', absolute: false));
+        $this->assertAuthenticatedAs($chloe);
+        $this->post('/logout')->assertRedirect('/');
+        $this->assertGuest();
+
+        $this->actingAs($roster['professor'])
+            ->from(route('professor.courses.students', ['course' => $roster['course'], 'sort' => 'group']))
+            ->delete(route('professor.courses.students.destroy', [$roster['course'], $chloe]), [
+                'confirm' => true,
+            ])
+            ->assertRedirect(route('professor.courses.students', ['course' => $roster['course'], 'sort' => 'group']))
+            ->assertSessionHas('success', 'Le compte de Chloé Petit a été effacé.');
+
+        $this->assertNull($chloe->fresh());
+        $this->assertDatabaseMissing('users', ['email' => $email]);
+        $this->assertDatabaseMissing('course_user', ['user_id' => $chloe->id]);
+        $this->assertDatabaseMissing('sessions', ['id' => 'session-chloe']);
+        $this->assertDatabaseMissing('password_reset_tokens', ['email' => $email]);
+        $this->assertDatabaseMissing('course_messages', ['body' => 'Pour Chloé']);
+        $this->assertDatabaseMissing('course_activities', ['user_id' => $chloe->id]);
+        $this->assertDatabaseMissing('peer_evaluations', ['reviewer_id' => $chloe->id]);
+        $this->assertDatabaseHas('peer_evaluations', [
+            'id' => $aboutChloe->id,
+            'reviewer_id' => $roster['alice']->id,
+            'reviewee_user_id' => null,
+        ]);
+        $this->assertDatabaseMissing('group_messages', ['body' => 'Message de Chloé']);
+        $this->assertDatabaseHas('course_messages', [
+            'body' => 'Pour la classe',
+            'recipient_id' => null,
+        ]);
+        $this->assertDatabaseHas('courses', ['id' => $roster['course']->id]);
+        $this->assertDatabaseHas('courses', ['id' => $other->id]);
+        $this->assertDatabaseHas('users', ['id' => $roster['alice']->id]);
+        $this->assertDatabaseHas('users', ['id' => $roster['emile']->id]);
+        $this->assertDatabaseHas('users', ['id' => $roster['zoe']->id]);
+        $this->assertDatabaseHas('groups', [
+            'id' => $roster['sud']->id,
+            'name' => 'Équipe Sud',
+        ]);
+        $this->assertDatabaseHas('group_user', [
+            'group_id' => $roster['sud']->id,
+            'user_id' => $roster['alice']->id,
+        ]);
+        $this->assertDatabaseHas('groups', [
+            'id' => $roster['hors']->id,
+            'created_by' => $roster['zoe']->id,
+        ]);
+
+        $this->actingAs($roster['professor'])
+            ->get(route('professor.courses.students', $roster['course']))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('coverage.total', 3)
+                ->where('coverage.missing', [
+                    ['id' => $roster['zoe']->id, 'name' => 'Zoé Martin'],
+                ])
+                ->where('students.0.name', 'alice bernard')
+                ->where('students.1.name', 'Émile Durand')
+                ->where('students.2.name', 'Zoé Martin'));
+
+        $this->post('/logout')->assertRedirect('/');
+        $this->assertGuest();
+
+        $this->post('/login', [
+            'email' => $email,
+            'password' => 'password',
+        ])->assertSessionHasErrors('email');
+        $this->assertGuest();
+    }
+
+    public function test_professor_cannot_delete_a_student_who_belongs_to_a_group(): void
+    {
+        $roster = $this->roster();
+        $message = 'Cet étudiant a un groupe. Son compte ne peut pas être effacé depuis cette liste.';
+
+        $this->actingAs($roster['professor'])
+            ->from(route('professor.courses.students', $roster['course']))
+            ->delete(route('professor.courses.students.destroy', [$roster['course'], $roster['alice']]), [
+                'confirm' => true,
+            ])
+            ->assertRedirect(route('professor.courses.students', $roster['course']))
+            ->assertSessionHasErrors(['confirm' => $message]);
+
+        $this->actingAs($roster['professor'])
+            ->from(route('professor.courses.students', $roster['course']))
+            ->delete(route('professor.courses.students.destroy', [$roster['course'], $roster['zoe']]), [
+                'confirm' => true,
+            ])
+            ->assertSessionHasErrors(['confirm' => $message]);
+
+        $lea = User::factory()->create(['name' => 'Léa Bernard']);
+        $roster['course']->students()->attach($lea->id);
+        $group = Group::create([
+            'project_id' => Project::query()->where('course_id', $roster['course']->id)->value('id'),
+            'created_by' => $lea->id,
+            'name' => 'Groupe orphelin',
+        ]);
+
+        $this->actingAs($roster['professor'])
+            ->from(route('professor.courses.students', $roster['course']))
+            ->delete(route('professor.courses.students.destroy', [$roster['course'], $lea]), [
+                'confirm' => true,
+            ])
+            ->assertSessionHasErrors(['confirm' => $message]);
+
+        $this->assertNotNull($roster['alice']->fresh());
+        $this->assertNotNull($roster['emile']->fresh());
+        $this->assertNotNull($roster['zoe']->fresh());
+        $this->assertNotNull($lea->fresh());
+        $this->assertDatabaseHas('group_user', [
+            'group_id' => $roster['sud']->id,
+            'user_id' => $roster['alice']->id,
+        ]);
+        $this->assertDatabaseHas('groups', [
+            'id' => $roster['hors']->id,
+            'created_by' => $roster['zoe']->id,
+        ]);
+        $this->assertDatabaseHas('group_user', [
+            'group_id' => $roster['hors']->id,
+            'user_id' => $roster['zoe']->id,
+        ]);
+        $this->assertDatabaseHas('groups', [
+            'id' => $group->id,
+            'created_by' => $lea->id,
+            'name' => 'Groupe orphelin',
+        ]);
+    }
+
+    public function test_deleting_a_student_account_requires_confirmation(): void
+    {
+        $roster = $this->roster();
+
+        $this->actingAs($roster['professor'])
+            ->from(route('professor.courses.students', $roster['course']))
+            ->delete(route('professor.courses.students.destroy', [$roster['course'], $roster['chloe']]))
+            ->assertRedirect(route('professor.courses.students', $roster['course']))
+            ->assertSessionHasErrors([
+                'confirm' => 'Confirmez la suppression du compte.',
+            ]);
+
+        $this->assertNotNull($roster['chloe']->fresh());
+        $this->assertDatabaseHas('course_user', [
+            'course_id' => $roster['course']->id,
+            'user_id' => $roster['chloe']->id,
+        ]);
+    }
+
+    public function test_only_the_course_professor_can_delete_an_enrolled_student_without_a_group(): void
+    {
+        $roster = $this->roster();
+        $intruder = User::factory()->professor()->create();
+        $stranger = User::factory()->create(['name' => 'Oscar Extérieur']);
+
+        $this->actingAs($intruder)
+            ->delete(route('professor.courses.students.destroy', [$roster['course'], $roster['chloe']]), [
+                'confirm' => true,
+            ])
+            ->assertForbidden();
+
+        $this->actingAs($roster['chloe'])
+            ->delete(route('professor.courses.students.destroy', [$roster['course'], $roster['chloe']]), [
+                'confirm' => true,
+            ])
+            ->assertForbidden();
+
+        $this->actingAs($roster['professor'])
+            ->from(route('professor.courses.students', $roster['course']))
+            ->delete(route('professor.courses.students.destroy', [$roster['course'], $stranger]), [
+                'confirm' => true,
+            ])
+            ->assertRedirect(route('professor.courses.students', $roster['course']))
+            ->assertSessionHasErrors([
+                'confirm' => 'Choisissez un étudiant de ce cours.',
+            ]);
+
+        $this->actingAs($roster['professor'])
+            ->delete(route('professor.courses.students.destroy', [$roster['course'], $roster['professor']]), [
+                'confirm' => true,
+            ])
+            ->assertSessionHasErrors([
+                'confirm' => 'Choisissez un étudiant de ce cours.',
+            ]);
+
+        $this->assertNotNull($roster['chloe']->fresh());
+        $this->assertNotNull($stranger->fresh());
+        $this->assertNotNull($roster['professor']->fresh());
+        $this->assertDatabaseHas('courses', [
+            'id' => $roster['course']->id,
+            'professor_id' => $roster['professor']->id,
+        ]);
+    }
+
     public function test_roster_labels_exist_in_every_locale(): void
     {
         $keys = [
@@ -380,6 +642,13 @@ class ProfessorCourseStudentsTest extends TestCase
             'Message envoyé à :name.',
             'Messages du professeur',
             'Pour vous',
+            'Effacer le compte',
+            'Effacer le compte de :name ?',
+            'Le compte de :name sera effacé. Cette personne ne pourra plus se connecter.',
+            'Le compte de :name a été effacé.',
+            'Confirmez la suppression du compte.',
+            'Cet étudiant a un groupe. Son compte ne peut pas être effacé depuis cette liste.',
+            'Compte non effaçable : cet étudiant a un groupe.',
         ];
 
         foreach (['en', 'it', 'es'] as $locale) {

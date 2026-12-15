@@ -595,5 +595,12 @@
     "Message envoyé dans le chat du groupe « :name ».": "Mensaje enviado en el chat del grupo « :name ».",
     "Message envoyé à :name.": "Mensaje enviado a :name.",
     "Message": "Mensaje",
-    "Tri": "Orden"
+    "Tri": "Orden",
+    "Effacer le compte": "Eliminar la cuenta",
+    "Effacer le compte de :name ?": "¿Eliminar la cuenta de :name?",
+    "Le compte de :name sera effacé. Cette personne ne pourra plus se connecter.": "La cuenta de :name se eliminará. Esta persona ya no podrá iniciar sesión.",
+    "Le compte de :name a été effacé.": "La cuenta de :name ha sido eliminada.",
+    "Confirmez la suppression du compte.": "Confirma la eliminación de la cuenta.",
+    "Cet étudiant a un groupe. Son compte ne peut pas être effacé depuis cette liste.": "Este estudiante tiene un grupo. Su cuenta no se puede eliminar desde esta lista.",
+    "Compte non effaçable : cet étudiant a un groupe.": "Cuenta no eliminable: este estudiante tiene un grupo."
 }
