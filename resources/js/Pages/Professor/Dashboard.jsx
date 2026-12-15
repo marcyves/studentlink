@@ -629,6 +629,66 @@ function DeleteCourseControl({ course }) {
     );
 }
 
+function ProjectDeliverableForm({ project, deliverableTypes }) {
+    const t = useT();
+    const { data, setData, put, processing, errors } = useForm({
+        deliverable_type: project.deliverable_type,
+    });
+    const [open, setOpen] = useState(() => Boolean(errors.deliverable_type));
+
+    const submit = (e) => {
+        e.preventDefault();
+        put(route('professor.projects.deliverable.update', project.id), {
+            preserveScroll: true,
+            onSuccess: () => setOpen(false),
+        });
+    };
+
+    if (!open) {
+        return (
+            <button type="button" onClick={() => setOpen(true)} className="sl-btn-secondary">
+                <Icon name="edit" className="text-base" />
+                {t('Modifier le livrable')}
+            </button>
+        );
+    }
+
+    return (
+        <form
+            onSubmit={submit}
+            className="mt-3 w-full basis-full space-y-3 rounded-studentlink border border-line bg-card p-4"
+        >
+            <h4 className="text-sm font-semibold text-on-surface">{t('Livrable demandé')}</h4>
+            <p className="text-xs text-on-surface/60">
+                {t('Les groupes déjà enregistrés utilisent ce type.')}
+            </p>
+            <div>
+                <InputLabel
+                    htmlFor={`project-deliverable-required-${project.id}`}
+                    value={t('Type de livrable')}
+                />
+                <DeliverableTypeSelect
+                    id={`project-deliverable-required-${project.id}`}
+                    value={data.deliverable_type}
+                    types={deliverableTypes}
+                    onChange={(e) => setData('deliverable_type', e.target.value)}
+                />
+                <InputError message={errors.deliverable_type} className="mt-2" />
+            </div>
+            <div className="flex items-center gap-3">
+                <PrimaryButton disabled={processing}>{t('Enregistrer')}</PrimaryButton>
+                <button
+                    type="button"
+                    onClick={() => setOpen(false)}
+                    className="text-sm text-on-surface/60"
+                >
+                    {t('Annuler')}
+                </button>
+            </div>
+        </form>
+    );
+}
+
 function EditProjectForm({ project, deliverableTypes }) {
     const t = useT();
     const { data, setData, put, processing, errors } = useForm({
@@ -1772,6 +1832,11 @@ function ProfessorCourse({ course, deliverableTypes }) {
                                     </p>
                                     <div className="mt-2 flex flex-wrap items-center gap-4">
                                         <EditProjectForm
+                                            project={project}
+                                            deliverableTypes={deliverableTypes}
+                                        />
+                                        <ProjectDeliverableForm
+                                            key={`${project.id}-${project.deliverable_type}`}
                                             project={project}
                                             deliverableTypes={deliverableTypes}
                                         />

@@ -106,6 +106,128 @@ class DeliverableTest extends TestCase
         $this->assertSame(DeliverableType::Image, $project->fresh()->deliverable_type);
     }
 
+    public function test_professor_can_require_a_deliverable_on_a_project_that_already_has_groups(): void
+    {
+        $professor = User::factory()->professor()->create();
+        $lea = User::factory()->create(['name' => 'Léa']);
+        $camille = User::factory()->create(['name' => 'Camille']);
+
+        $project = Project::create([
+            'course_id' => Course::create([
+                'professor_id' => $professor->id,
+                'title' => 'Tutoriel',
+                'code' => 'TUT-1',
+                'join_code' => 'TUT00001',
+            ])->id,
+            'title' => 'Tutorial 1',
+            'deliverable_type' => DeliverableType::None,
+        ]);
+        $this->assertNull($project->starts_at);
+        $this->assertNull($project->ends_at);
+
+        $logistics = Group::create([
+            'project_id' => $project->id,
+            'created_by' => $lea->id,
+            'name' => 'Logistics Velrta 1',
+            'subject_file_path' => 'subjects/projects/4/logistics.pdf',
+            'subject_original_name' => 'Logistics Velrta.pdf',
+        ]);
+        $logistics->members()->attach($lea->id, ['is_leader' => true]);
+        $logistics->submission()->create(['status' => SubmissionStatus::Pending]);
+
+        $other = Group::create([
+            'project_id' => $project->id,
+            'created_by' => $camille->id,
+            'name' => 'Mutuelle Alverne 1',
+        ]);
+        $other->members()->attach($camille->id, ['is_leader' => true]);
+        $other->submission()->create(['status' => SubmissionStatus::Pending]);
+
+        $dashboard = file_get_contents(resource_path('js/Pages/Professor/Dashboard.jsx'));
+        $this->assertIsString($dashboard);
+        $this->assertStringContainsString('Modifier le livrable', $dashboard);
+        $this->assertStringContainsString('Livrable demandé', $dashboard);
+        $this->assertStringContainsString('Les groupes déjà enregistrés utilisent ce type.', $dashboard);
+        $this->assertStringContainsString("route('professor.projects.deliverable.update', project.id)", $dashboard);
+
+        $this->actingAs($lea)
+            ->get(route('dashboard'))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('groups.0.project.deliverable_type', 'none')
+                ->where('groups.0.project.deliverable_label', 'Rien')
+                ->where('groups.0.can_submit', true));
+
+        $this->actingAs($professor)
+            ->put(route('professor.projects.deliverable.update', $project), [
+                'deliverable_type' => DeliverableType::File->value,
+            ])
+            ->assertRedirect()
+            ->assertSessionHas('success', 'Type de livrable mis à jour.');
+
+        $project->refresh();
+        $logistics->refresh();
+        $this->assertSame(DeliverableType::File, $project->deliverable_type);
+        $this->assertNull($project->starts_at);
+        $this->assertNull($project->ends_at);
+        $this->assertSame('Logistics Velrta 1', $logistics->name);
+        $this->assertSame('subjects/projects/4/logistics.pdf', $logistics->subject_file_path);
+        $this->assertSame('Logistics Velrta.pdf', $logistics->subject_original_name);
+        $this->assertSame(SubmissionStatus::Pending, $logistics->submission->status);
+        $this->assertSame('Mutuelle Alverne 1', $other->fresh()->name);
+        $this->assertSame(2, $project->groups()->count());
+
+        $this->actingAs($professor)
+            ->get(route('dashboard'))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('courses.0.projects.0.title', 'Tutorial 1')
+                ->where('courses.0.projects.0.deliverable_type', 'file')
+                ->where('courses.0.projects.0.deliverable_label', 'Fichier')
+                ->where('courses.0.projects.0.groups_count', 2)
+                ->where('courses.0.projects.0.groups.0.name', 'Logistics Velrta 1')
+                ->where('courses.0.projects.0.groups.1.name', 'Mutuelle Alverne 1'));
+
+        $this->actingAs($lea)
+            ->get(route('dashboard'))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('groups.0.name', 'Logistics Velrta 1')
+                ->where('groups.0.project.deliverable_type', 'file')
+                ->where('groups.0.project.deliverable_label', 'Fichier')
+                ->where('groups.0.can_submit', true)
+                ->where('groups.0.deliverable.message', "Ce groupe n'a pas encore rendu son livrable."));
+
+        $this->actingAs($professor)
+            ->put(route('professor.projects.deliverable.update', $project), [
+                'deliverable_type' => DeliverableType::Link->value,
+            ])
+            ->assertRedirect()
+            ->assertSessionHas('success', 'Type de livrable mis à jour.');
+
+        $this->actingAs($camille)
+            ->get(route('dashboard'))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('groups.0.name', 'Mutuelle Alverne 1')
+                ->where('groups.0.project.deliverable_type', 'link')
+                ->where('groups.0.project.deliverable_label', 'Lien')
+                ->where('groups.0.can_submit', true));
+
+        foreach (['en', 'it', 'es'] as $locale) {
+            $translations = json_decode((string) file_get_contents(lang_path($locale.'.json')), true);
+            $this->assertIsArray($translations);
+            foreach ([
+                'Modifier le livrable',
+                'Livrable demandé',
+                'Les groupes déjà enregistrés utilisent ce type.',
+            ] as $key) {
+                $this->assertArrayHasKey($key, $translations);
+                $this->assertNotSame('', $translations[$key]);
+            }
+        }
+    }
+
     #[DataProvider('deliverableTypes')]
     public function test_group_member_can_submit_each_deliverable_type(DeliverableType $type): void
     {
