@@ -2,11 +2,12 @@ import FlashMessage from '@/Components/FlashMessage';
 import Icon from '@/Components/Icon';
 import InputError from '@/Components/InputError';
 import InputLabel from '@/Components/InputLabel';
+import Modal from '@/Components/Modal';
 import PrimaryButton from '@/Components/PrimaryButton';
 import ProfessorLayout from '@/Layouts/ProfessorLayout';
 import { useT } from '@/i18n';
 import { Head, Link, useForm } from '@inertiajs/react';
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 
 function targetValue(data) {
     if (data.audience === 'group' && data.group_id !== '') {
@@ -96,8 +97,20 @@ function squareControlClass() {
     return 'inline-flex items-center rounded-none border border-on-surface bg-card px-3 py-1.5 text-xs font-bold uppercase tracking-wide text-on-surface hover:bg-ink hover:text-white';
 }
 
-function StudentRow({ student, onWrite, omitGroupId = null, hideMissingBadge = false }) {
+function dangerControlClass() {
+    return 'inline-flex items-center rounded-none border border-rose bg-card px-3 py-1.5 text-xs font-bold uppercase tracking-wide text-rose hover:bg-rose hover:text-white';
+}
+
+function StudentRow({ courseId, student, onWrite, omitGroupId = null, hideMissingBadge = false }) {
     const t = useT();
+    const remove = useForm({ confirm: true });
+    const [confirmDelete, setConfirmDelete] = useState(false);
+
+    const closeConfirm = () => {
+        if (!remove.processing) {
+            setConfirmDelete(false);
+        }
+    };
 
     return (
         <div
@@ -115,10 +128,58 @@ function StudentRow({ student, onWrite, omitGroupId = null, hideMissingBadge = f
                         hideMissingBadge={hideMissingBadge}
                     />
                 </div>
+                {!student.grouped && !student.deletable && (
+                    <p className="mt-2 text-xs text-on-surface/70">
+                        {t('Compte non effaçable : cet étudiant a un groupe.')}
+                    </p>
+                )}
             </div>
-            <button type="button" onClick={() => onWrite(student.id)} className={squareControlClass()}>
-                {t('Écrire')}
-            </button>
+            <div className="flex flex-wrap gap-2">
+                <button type="button" onClick={() => onWrite(student.id)} className={squareControlClass()}>
+                    {t('Écrire')}
+                </button>
+                {student.deletable && (
+                    <button type="button" onClick={() => setConfirmDelete(true)} className={dangerControlClass()}>
+                        {t('Effacer le compte')}
+                    </button>
+                )}
+            </div>
+            {student.deletable && (
+                <Modal show={confirmDelete} maxWidth="md" onClose={closeConfirm}>
+                    <div className="p-6">
+                        <h2 className="text-lg font-medium text-on-surface">
+                            {t('Effacer le compte de :name ?', { name: student.name })}
+                        </h2>
+                        <p className="mt-2 text-sm text-on-surface/70">
+                            {t(
+                                'Le compte de :name sera effacé. Cette personne ne pourra plus se connecter.',
+                                { name: student.name },
+                            )}
+                        </p>
+                        <InputError message={remove.errors.confirm} className="mt-2" />
+                        <div className="mt-6 flex justify-end gap-3">
+                            <button type="button" onClick={closeConfirm} className="text-sm text-on-surface/60">
+                                {t('Annuler')}
+                            </button>
+                            <button
+                                type="button"
+                                disabled={remove.processing}
+                                onClick={() =>
+                                    remove.delete(
+                                        route('professor.courses.students.destroy', [courseId, student.id]),
+                                        {
+                                            onSuccess: () => setConfirmDelete(false),
+                                        },
+                                    )
+                                }
+                                className="rounded-studentlink bg-red-700 px-3 py-2 text-sm font-medium text-white disabled:opacity-25"
+                            >
+                                {t('Effacer le compte')}
+                            </button>
+                        </div>
+                    </div>
+                </Modal>
+            )}
         </div>
     );
 }
@@ -286,6 +347,7 @@ export default function CourseStudents({ course, sort, coverage, groups, student
                     {students.map((student) => (
                         <StudentRow
                             key={student.id}
+                            courseId={course.id}
                             student={student}
                             onWrite={(studentId) => choose('student', '', studentId)}
                         />
@@ -329,6 +391,7 @@ export default function CourseStudents({ course, sort, coverage, groups, student
                                 {section.student_ids.map((id) => (
                                     <StudentRow
                                         key={id}
+                                        courseId={course.id}
                                         student={byId[id]}
                                         onWrite={(studentId) => choose('student', '', studentId)}
                                         omitGroupId={section.ungrouped ? null : section.group_id}
