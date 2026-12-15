@@ -7,10 +7,16 @@ use App\Models\User;
 
 class InterfaceLocaleResolver
 {
-    public function for(?User $user): string
+    public const GUEST_SESSION_KEY = 'guest_locale';
+
+    public function for(?User $user, mixed $guestLocale = null): string
     {
-        if ($user === null || $user->isAdmin()) {
+        if ($user?->isAdmin()) {
             return InterfaceLocale::French->value;
+        }
+
+        if ($user === null) {
+            return $this->normalizeGuest($guestLocale);
         }
 
         if ($user->isProfessor()) {
@@ -22,6 +28,15 @@ class InterfaceLocaleResolver
             ->orderByDesc('course_user.created_at')
             ->orderByDesc('courses.id')
             ->value('professors.locale');
+
+        return $this->normalize($locale);
+    }
+
+    private function normalizeGuest(mixed $locale): string
+    {
+        if (! is_string($locale)) {
+            return InterfaceLocale::French->value;
+        }
 
         return $this->normalize($locale);
     }

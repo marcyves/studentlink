@@ -4,7 +4,39 @@ import ProfessorAccessForm from '@/Components/ProfessorAccessForm';
 import StudentLinkBrand from '@/Components/StudentLinkBrand';
 import ThemeToggle from '@/Components/ThemeToggle';
 import { useT } from '@/i18n';
-import { Head, Link } from '@inertiajs/react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
+
+function LanguageSwitcher({ locales = [] }) {
+    const { locale } = usePage().props;
+    const t = useT();
+
+    if (locales.length === 0) {
+        return null;
+    }
+
+    const changeLocale = (event) => {
+        router.patch(
+            route('locale.update'),
+            { locale: event.target.value },
+            { preserveScroll: true },
+        );
+    };
+
+    return (
+        <select
+            aria-label={t('Langue')}
+            value={locale}
+            onChange={changeLocale}
+            className="h-9 min-w-[9rem] shrink-0 border border-line bg-surface-container pl-2 pr-6 text-sm text-on-surface"
+        >
+            {locales.map((item) => (
+                <option key={item.value} value={item.value} lang={item.value}>
+                    {item.label}
+                </option>
+            ))}
+        </select>
+    );
+}
 
 const features = [
     {
@@ -24,7 +56,13 @@ const features = [
     },
 ];
 
-export default function Welcome({ auth, canLogin, canRegister, registrationHint }) {
+export default function Welcome({
+    auth,
+    canLogin,
+    canRegister,
+    registrationHint,
+    locales = [],
+}) {
     const t = useT();
     return (
         <>
@@ -32,7 +70,7 @@ export default function Welcome({ auth, canLogin, canRegister, registrationHint 
 
             <div className="flex min-h-screen flex-col bg-surface">
                 <header className="border-b border-line bg-card">
-                    <div className="mx-auto flex min-h-[66px] w-full max-w-6xl items-center justify-between gap-3 px-4 py-2 md:px-8">
+                    <div className="mx-auto flex min-h-[66px] w-full max-w-6xl flex-wrap items-center justify-between gap-x-3 gap-y-2 px-4 py-2 md:px-8">
                     <Link href="/" className="flex min-w-0 items-center gap-3">
                         <span className="sl-mark" aria-hidden="true">
                             <Icon name="school" filled className="text-[22px]" />
@@ -42,7 +80,8 @@ export default function Welcome({ auth, canLogin, canRegister, registrationHint 
                         </span>
                     </Link>
 
-                    <nav className="flex items-center gap-2 sm:gap-3">
+                    <nav className="flex flex-wrap items-center justify-end gap-2 sm:gap-3">
+                        {!auth.user && <LanguageSwitcher locales={locales} />}
                         <ThemeToggle />
                         {auth.user ? (
                             <Link
@@ -134,7 +173,7 @@ export default function Welcome({ auth, canLogin, canRegister, registrationHint 
                             </h2>
                             <p className="mx-auto mt-4 max-w-lg text-sm text-white/80">
                                 {registrationHint
-                                    ? t('Inscrivez-vous avec votre adresse institutionnelle, puis rejoignez un cours avec le code fourni par votre enseignant.', { hint: registrationHint })
+                                    ? t('Inscrivez-vous avec votre adresse institutionnelle (:hint), puis rejoignez un cours avec le code fourni par votre enseignant.', { hint: registrationHint })
                                     : t('Inscrivez-vous avec votre adresse institutionnelle, puis rejoignez un cours avec le code fourni par votre enseignant.')}
                             </p>
                             <div className="mt-6 flex flex-col items-center justify-center gap-3 sm:flex-row">
