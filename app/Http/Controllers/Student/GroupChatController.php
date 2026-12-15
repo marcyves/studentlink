@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Group;
 use App\Models\GroupMessage;
 use App\Services\CourseActivityRecorder;
+use App\Support\StudentCourseMessages;
 use Illuminate\Broadcasting\BroadcastException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -22,7 +23,10 @@ class GroupChatController extends Controller
 
     private const POLL_LIMIT = 50;
 
-    public function __construct(private CourseActivityRecorder $activities) {}
+    public function __construct(
+        private CourseActivityRecorder $activities,
+        private StudentCourseMessages $courseMessages,
+    ) {}
 
     public function index(): Response
     {
@@ -40,6 +44,7 @@ class GroupChatController extends Controller
 
         return Inertia::render('Student/Chat/Index', [
             'groups' => $groups,
+            'messages' => $this->courseMessages->for(auth()->user()),
         ]);
     }
 

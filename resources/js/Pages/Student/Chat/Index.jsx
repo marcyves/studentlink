@@ -1,17 +1,21 @@
+import CourseMessages from '@/Components/CourseMessages';
 import Icon from '@/Components/Icon';
 import StudentLayout from '@/Layouts/StudentLayout';
 import { useT } from '@/i18n';
 import { Head, Link } from '@inertiajs/react';
 
-export default function Index({ groups }) {
+export default function Index({ groups, messages = [] }) {
     const t = useT();
     return (
         <StudentLayout title={t('Chat de groupe')}>
             <Head title={t('Chat')} />
+            <CourseMessages messages={messages} />
 
             {groups.length === 0 ? (
                 <p className="rounded-studentlink border border-dashed border-line p-6 text-center text-sm text-on-surface/60">
-                    {t('Rejoignez un groupe pour accéder au chat.')}
+                    {messages.length > 0
+                        ? t("Le chat de groupe s'ouvre quand vous rejoignez un groupe.")
+                        : t('Rejoignez un groupe pour accéder au chat.')}
                 </p>
             ) : (
                 <ul className="space-y-3">

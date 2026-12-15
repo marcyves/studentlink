@@ -1699,6 +1699,13 @@ function ProfessorCourse({ course, deliverableTypes }) {
                             </p>
                             <div className="mt-2 flex flex-wrap items-center gap-4">
                                 <Link
+                                    href={route('professor.courses.students', course.id)}
+                                    className="inline-flex items-center gap-1 text-sm font-medium text-primary underline decoration-rose/60 underline-offset-2 hover:decoration-rose"
+                                >
+                                    <Icon name="groups" className="text-base" />
+                                    {t('Liste des étudiants')}
+                                </Link>
+                                <Link
                                     href={route('professor.courses.activity', course.id)}
                                     className="inline-flex items-center gap-1 text-sm font-medium text-primary underline decoration-rose/60 underline-offset-2 hover:decoration-rose"
                                 >
