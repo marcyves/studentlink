@@ -1,3 +1,4 @@
+import CourseMessages from '@/Components/CourseMessages';
 import DeliverablePreview from '@/Components/DeliverablePreview';
 import RichText from '@/Components/RichText';
 import Icon from '@/Components/Icon';
@@ -14,7 +15,7 @@ import { useEffect, useState } from 'react';
 const DASHBOARD_POLL_MS = 2000;
 
 const dashboardPollRequest = {
-    only: ['groups', 'stats'],
+    only: ['groups', 'stats', 'messages'],
 };
 
 const dashboardPollOptions = {
@@ -271,7 +272,7 @@ function DashboardFlash({ banner }) {
     );
 }
 
-export default function Dashboard({ groups, stats }) {
+export default function Dashboard({ groups, stats, messages = [] }) {
     const t = useT();
     const pageFlash = usePage().props.flash;
     const [snapshot, setSnapshot] = useState({ groups, stats });
@@ -319,6 +320,7 @@ export default function Dashboard({ groups, stats }) {
         <StudentLayout title={t('Tableau de bord')}>
             <Head title={t('Tableau de bord')} />
             <DashboardFlash banner={banner} />
+            <CourseMessages messages={messages} />
 
             <section className="space-y-3">
                 <div className="flex items-center justify-between">

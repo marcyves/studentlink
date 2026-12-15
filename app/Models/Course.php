@@ -39,4 +39,9 @@ class Course extends Model
     {
         return $this->hasMany(Project::class);
     }
+
+    public function messages(): HasMany
+    {
+        return $this->hasMany(CourseMessage::class);
+    }
 }

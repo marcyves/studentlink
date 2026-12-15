@@ -9,6 +9,7 @@ use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\GuestLocaleController;
 use App\Http\Controllers\Professor\CourseActivityController;
 use App\Http\Controllers\Professor\CourseController as ProfessorCourseController;
+use App\Http\Controllers\Professor\CourseStudentsController;
 use App\Http\Controllers\Professor\GradeExportController;
 use App\Http\Controllers\Professor\LocaleController as ProfessorLocaleController;
 use App\Http\Controllers\Professor\ProjectController as ProfessorProjectController;
@@ -74,6 +75,8 @@ Route::middleware(['auth', 'verified', 'student'])->prefix('student')->name('stu
 Route::middleware(['auth', 'verified', 'professor'])->prefix('professor')->name('professor.')->group(function () {
     Route::patch('/locale', [ProfessorLocaleController::class, 'update'])->name('locale.update');
     Route::get('/courses/{course}/activity', [CourseActivityController::class, 'show'])->name('courses.activity');
+    Route::get('/courses/{course}/students', [CourseStudentsController::class, 'show'])->name('courses.students');
+    Route::post('/courses/{course}/messages', [CourseStudentsController::class, 'store'])->name('courses.messages.store');
     Route::post('/courses', [ProfessorCourseController::class, 'store'])->name('courses.store');
     Route::put('/courses/{course}', [ProfessorCourseController::class, 'update'])->name('courses.update');
     Route::delete('/courses/{course}', [ProfessorCourseController::class, 'destroy'])->name('courses.destroy');

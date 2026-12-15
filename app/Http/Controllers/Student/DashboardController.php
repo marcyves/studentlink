@@ -19,6 +19,7 @@ use App\Services\SubjectFileStorage;
 use App\Support\DeliverablePresenter;
 use App\Support\HtmlDescription;
 use App\Support\SameSubjectGroups;
+use App\Support\StudentCourseMessages;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -35,6 +36,7 @@ class DashboardController extends Controller
         private DeliverablePresenter $deliverables,
         private CourseActivityRecorder $activities,
         private GroupDeliverableService $groupDeliverables,
+        private StudentCourseMessages $courseMessages,
     ) {}
 
     public function index(): Response
@@ -45,6 +47,7 @@ class DashboardController extends Controller
         return Inertia::render('Student/Dashboard', [
             'groups' => $groups->map(fn (Group $group) => $this->formatGroup($group, $user))->values(),
             'stats' => $this->studentStats($user, $groups),
+            'messages' => $this->courseMessages->for($user),
         ]);
     }
 

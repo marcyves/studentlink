@@ -7,7 +7,7 @@ export default function PrimaryButton({
     return (
         <button
             {...props}
-            className={`sl-btn ${disabled && 'opacity-25'} ` + className}
+            className={`sl-btn${disabled ? ' opacity-25' : ''}${className ? ` ${className}` : ''}`}
             disabled={disabled}
         >
             {children}
