@@ -1263,7 +1263,7 @@ function AddProjectGroupForm({ project, onClose }) {
     );
 }
 
-function GroupSubjectForm({ project, group, cohortSize = 1 }) {
+function GroupSubjectForm({ project, group, cohortSize = 1, embedded = false }) {
     const t = useT();
     const { maxUploadMegabytes } = usePage().props;
     const { data, setData, post, processing, errors, reset } = useForm({ subject: null });
@@ -1286,7 +1286,13 @@ function GroupSubjectForm({ project, group, cohortSize = 1 }) {
     };
 
     return (
-        <div className="mt-3 rounded-studentlink border border-line bg-surface-container/40 p-3">
+        <div
+            className={
+                embedded
+                    ? 'mb-3 border-b border-line pb-3'
+                    : 'rounded-studentlink border border-line bg-surface-container/40 p-3'
+            }
+        >
             <p className="flex items-center gap-1 text-xs font-semibold uppercase tracking-wide text-on-surface/50">
                 <Icon name="description" className="text-base" />
                 {cohortSize > 1 ? t('Sujet partagé') : t('Sujet du groupe')}
@@ -1515,10 +1521,10 @@ function ProfessorGroupRow({ project, group, sharesSubjectWith = 0 }) {
     );
 
     return (
-        <div>
-            <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+            <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
                 <div className="min-w-0">
-                    <p className="font-medium text-on-surface">{group.name}</p>
+                    <p className="break-words font-semibold text-on-surface">{group.name}</p>
                     <p className="text-on-surface/60">
                         {group.members_count > 1
                             ? t(':count membres', { count: group.members_count })
@@ -1532,12 +1538,12 @@ function ProfessorGroupRow({ project, group, sharesSubjectWith = 0 }) {
                         </p>
                     )}
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex shrink-0 items-center gap-2">
                     <span
-                        className={`rounded-full px-2 py-1 text-xs font-medium ${
+                        className={`px-2 py-1 text-xs font-semibold uppercase tracking-wide ${
                             group.submission_status === 'submitted'
-                                ? 'bg-tertiary-container/20 text-tertiary'
-                                : 'bg-surface-container text-on-surface/70'
+                                ? 'bg-cyan text-ink'
+                                : 'border border-line bg-card text-on-surface/70'
                         }`}
                     >
                         {group.submission_label ?? '—'}
@@ -1580,6 +1586,21 @@ function ProfessorGroupRow({ project, group, sharesSubjectWith = 0 }) {
                 </div>
             )}
         </div>
+    );
+}
+
+function ProfessorGroupCard({ project, group, sharesSubjectWith = 0, showSubject = false }) {
+    return (
+        <article className="flex h-full min-w-0 flex-col border border-line border-t-4 border-t-rose bg-surface-container p-4 text-sm shadow-ipag">
+            {showSubject && (
+                <GroupSubjectForm project={project} group={group} cohortSize={1} embedded />
+            )}
+            <ProfessorGroupRow
+                project={project}
+                group={group}
+                sharesSubjectWith={sharesSubjectWith}
+            />
+        </article>
     );
 }
 
@@ -1832,40 +1853,59 @@ function ProfessorCourse({ course, deliverableTypes }) {
                                 </div>
                             )}
 
-                            <div className="divide-y divide-line">
+                            <div className="p-4">
                                 {project.groups.length === 0 ? (
-                                    <p className="px-4 py-6 text-sm text-on-surface/50">
+                                    <p className="py-2 text-sm text-on-surface/50">
                                         {project.subject_mode === 'per_group'
                                             ? t('Aucun groupe. Déposez les fichiers de sujet pour les créer.')
                                             : t('Aucun groupe constitué.')}
                                     </p>
-                                ) : project.subject_mode === 'per_group' ? (
-                                    subjectCohorts(project.groups).map((cohort) => (
-                                        <div key={cohort.key} className="px-4 py-3 text-sm">
-                                            <GroupSubjectForm
-                                                project={project}
-                                                group={cohort.groups[0]}
-                                                cohortSize={cohort.groups.length}
-                                            />
-                                            <ul className="mt-3 space-y-3">
-                                                {cohort.groups.map((group) => (
-                                                    <li key={group.id}>
-                                                        <ProfessorGroupRow
-                                                            project={project}
-                                                            group={group}
-                                                            sharesSubjectWith={cohort.groups.length - 1}
-                                                        />
-                                                    </li>
-                                                ))}
-                                            </ul>
-                                        </div>
-                                    ))
                                 ) : (
-                                    project.groups.map((group) => (
-                                        <div key={group.id} className="px-4 py-3 text-sm">
-                                            <ProfessorGroupRow project={project} group={group} />
-                                        </div>
-                                    ))
+                                    <ul className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+                                        {project.subject_mode === 'per_group'
+                                            ? subjectCohorts(project.groups).flatMap((cohort) => {
+                                                  const shared = cohort.groups.length > 1;
+                                                  const cells = [];
+
+                                                  if (shared) {
+                                                      cells.push(
+                                                          <li
+                                                              key={`subject-${cohort.key}`}
+                                                              className="min-w-0 md:col-span-2 lg:col-span-3"
+                                                          >
+                                                              <GroupSubjectForm
+                                                                  project={project}
+                                                                  group={cohort.groups[0]}
+                                                                  cohortSize={cohort.groups.length}
+                                                              />
+                                                          </li>,
+                                                      );
+                                                  }
+
+                                                  cohort.groups.forEach((group) => {
+                                                      cells.push(
+                                                          <li key={group.id} className="min-w-0">
+                                                              <ProfessorGroupCard
+                                                                  project={project}
+                                                                  group={group}
+                                                                  sharesSubjectWith={cohort.groups.length - 1}
+                                                                  showSubject={!shared}
+                                                              />
+                                                          </li>,
+                                                      );
+                                                  });
+
+                                                  return cells;
+                                              })
+                                            : project.groups.map((group) => (
+                                                  <li key={group.id} className="min-w-0">
+                                                      <ProfessorGroupCard
+                                                          project={project}
+                                                          group={group}
+                                                      />
+                                                  </li>
+                                              ))}
+                                    </ul>
                                 )}
                             </div>
                         </div>

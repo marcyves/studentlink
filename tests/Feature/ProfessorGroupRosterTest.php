@@ -142,6 +142,24 @@ class ProfessorGroupRosterTest extends TestCase
                 ->where('courses.0.projects.0.groups.0.deliverable.link', null));
     }
 
+    public function test_professor_groups_are_laid_out_as_responsive_cards(): void
+    {
+        $dashboard = file_get_contents(resource_path('js/Pages/Professor/Dashboard.jsx'));
+
+        $this->assertIsString($dashboard);
+        $this->assertStringContainsString('function ProfessorGroupCard', $dashboard);
+        $this->assertMatchesRegularExpression(
+            '/<ul className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">/',
+            $dashboard,
+        );
+        $this->assertStringContainsString('border-t-rose bg-surface-container', $dashboard);
+        $this->assertStringContainsString('shadow-ipag', $dashboard);
+        $this->assertDoesNotMatchRegularExpression(
+            '/<div className="divide-y divide-line">/',
+            $dashboard,
+        );
+    }
+
     private function projectFor(User $professor, DeliverableType $type): Project
     {
         return Project::create([
