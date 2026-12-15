@@ -87,6 +87,7 @@ class DashboardController extends Controller
                         'groups' => $project->groups->sortBy('id')->values()->map(fn (Group $group) => [
                             'id' => $group->id,
                             'name' => $group->name,
+                            'created_by' => $group->created_by,
                             'invite_code' => $group->invite_code,
                             'members_count' => $group->members->count(),
                             'members' => $this->memberRoster($group),

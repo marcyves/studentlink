@@ -44,6 +44,7 @@ class HandleInertiaRequests extends Middleware
             'flash' => [
                 'success' => fn () => $request->session()->get('success'),
                 'error' => fn () => $request->session()->get('error'),
+                'add_group_project_id' => fn () => $request->session()->get('add_group_project_id'),
             ],
             'maxUploadMegabytes' => fn () => UploadLimit::megabytes(),
             'locale' => fn () => app()->getLocale(),

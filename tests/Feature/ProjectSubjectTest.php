@@ -611,7 +611,12 @@ class ProjectSubjectTest extends TestCase
 
         $this->actingAs($professor)
             ->post(route('professor.projects.groups.store', $shared), ['name' => 'Imposé'])
-            ->assertForbidden();
+            ->assertRedirect()
+            ->assertSessionHas('success');
+
+        $this->assertNotNull(
+            Group::query()->where('project_id', $shared->id)->where('name', 'Imposé')->value('invite_code'),
+        );
 
         $this->actingAs($student)
             ->post(route('student.groups.store'), [
@@ -635,6 +640,276 @@ class ProjectSubjectTest extends TestCase
                 ->has('professorProjects', 1)
                 ->where('professorProjects.0.id', $perGroup->id)
                 ->where('showCreateOrJoinGroup', true));
+
+        $this->assertSame(
+            ['Imposé', 'Libre'],
+            $shared->groups()->orderBy('name')->pluck('name')->all(),
+        );
+        $this->assertTrue($perGroup->groups()->where('name', 'Déjà là')->exists());
+    }
+
+    public function test_professor_adds_one_group_to_a_shared_project_without_wiping_the_others(): void
+    {
+        Storage::fake('local');
+
+        $professor = User::factory()->professor()->create();
+        $intruder = User::factory()->professor()->create();
+        $course = $this->course($professor);
+        $project = $this->project($course, SubjectMode::Shared);
+        $projectPath = 'subjects/projects/'.$project->id.'/sujet.pdf';
+        $project->update([
+            'subject_file_path' => $projectPath,
+            'subject_original_name' => 'sujet-commun.pdf',
+        ]);
+        Storage::disk('local')->put($projectPath, 'brief-projet');
+
+        $student = User::factory()->create();
+        $course->students()->attach($student->id);
+        $existing = $this->studentGroup($project, $student, 'Déjà là');
+        $existingCode = $existing->invite_code;
+
+        $this->actingAs($intruder)
+            ->post(route('professor.projects.groups.store', $project), ['name' => 'Intrus'])
+            ->assertForbidden();
+
+        $this->assertSame(1, $project->groups()->count());
+
+        $this->actingAs($professor)
+            ->post(route('professor.projects.groups.store', $project), ['name' => ''])
+            ->assertSessionHasErrors('name')
+            ->assertSessionHas('add_group_project_id', $project->id);
+
+        $this->actingAs($professor)
+            ->post(route('professor.projects.groups.store', $project), [
+                'name' => 'Déjà là',
+                'subject' => UploadedFile::fake()->createWithContent('autre.pdf', 'ne-pas-stocker'),
+            ])
+            ->assertSessionHasErrors('name');
+
+        $response = $this->actingAs($professor)
+            ->post(route('professor.projects.groups.store', $project), [
+                'name' => 'Groupe C',
+                'subject' => UploadedFile::fake()->createWithContent('ignore.pdf', 'ignore-moi'),
+            ]);
+
+        $created = Group::query()->where('name', 'Groupe C')->firstOrFail();
+        $response
+            ->assertRedirect()
+            ->assertSessionHas('success', 'Groupe créé. Code : '.$created->invite_code);
+
+        $existing->refresh();
+        $project->refresh();
+        $this->assertSame(2, $project->groups()->count());
+        $this->assertSame('Déjà là', $existing->name);
+        $this->assertSame($existingCode, $existing->invite_code);
+        $this->assertSame($projectPath, $project->subject_file_path);
+        $this->assertSame('sujet-commun.pdf', $project->subject_original_name);
+        $this->assertNull($created->subject_file_path);
+        $this->assertNull($created->subject_original_name);
+        $this->assertSame($professor->id, $created->created_by);
+        $this->assertMatchesRegularExpression('/^[A-Z0-9]{8}$/', $created->invite_code);
+        $this->assertNotSame($existingCode, $created->invite_code);
+        $this->assertSame(SubmissionStatus::Pending, $created->submission->status);
+        $this->assertSame(['brief-projet'], collect(Storage::disk('local')->allFiles())->map(
+            fn (string $path) => Storage::disk('local')->get($path),
+        )->all());
+
+        $joiner = User::factory()->create();
+        $course->students()->attach($joiner->id);
+        $this->actingAs($joiner)
+            ->post(route('student.groups.join'), ['invite_code' => strtolower($created->invite_code)])
+            ->assertSessionHas('success', 'Vous avez rejoint « Groupe C ».');
+
+        $this->assertSame(
+            'brief-projet',
+            $this->actingAs($joiner)->get(route('student.groups.subject', $created))->streamedContent(),
+        );
+
+        $this->actingAs($professor)
+            ->delete(route('professor.projects.groups.destroy', [$project, $existing]))
+            ->assertForbidden();
+
+        $this->actingAs($professor)
+            ->delete(route('professor.projects.groups.destroy', [$project, $created]), [
+                'confirm' => true,
+            ])
+            ->assertSessionHas('success', 'Groupe effacé.');
+
+        $this->assertDatabaseMissing('groups', ['id' => $created->id]);
+        $this->assertDatabaseHas('groups', ['id' => $existing->id]);
+        $this->assertSame('brief-projet', Storage::disk('local')->get($projectPath));
+        $this->assertDatabaseHas('users', ['id' => $joiner->id]);
+    }
+
+    public function test_professor_adds_one_group_to_a_multi_subject_project(): void
+    {
+        Storage::fake('local');
+
+        $professor = User::factory()->professor()->create();
+        $course = $this->course($professor);
+        $project = $this->project($course, SubjectMode::PerGroup);
+        $project->update(['groups_per_subject' => 2]);
+        $subjectPath = 'subjects/projects/'.$project->id.'/talvence.pdf';
+        Storage::disk('local')->put($subjectPath, 'brief-talvence');
+
+        $alpha = Group::create([
+            'project_id' => $project->id,
+            'created_by' => $professor->id,
+            'name' => 'Talvence 1',
+            'invite_code' => 'TALV0001',
+            'subject_file_path' => $subjectPath,
+            'subject_original_name' => 'talvence.pdf',
+        ]);
+        $beta = Group::create([
+            'project_id' => $project->id,
+            'created_by' => $professor->id,
+            'name' => 'Talvence 2',
+            'invite_code' => 'TALV0002',
+            'subject_file_path' => $subjectPath,
+            'subject_original_name' => 'talvence.pdf',
+        ]);
+        $alpha->submission()->create(['status' => SubmissionStatus::Pending]);
+        $beta->submission()->create(['status' => SubmissionStatus::Pending]);
+        $member = User::factory()->create();
+        $course->students()->attach($member->id);
+        $alpha->members()->attach($member->id, ['is_leader' => false]);
+
+        $empty = Group::create([
+            'project_id' => $project->id,
+            'created_by' => $professor->id,
+            'name' => 'Sans sujet',
+            'invite_code' => 'SANS0001',
+        ]);
+        $foreignProject = $this->project($course, SubjectMode::PerGroup);
+        $foreign = Group::create([
+            'project_id' => $foreignProject->id,
+            'created_by' => $professor->id,
+            'name' => 'Ailleurs',
+            'subject_file_path' => 'subjects/projects/ailleurs.pdf',
+            'subject_original_name' => 'ailleurs.pdf',
+        ]);
+
+        $this->actingAs($professor)
+            ->post(route('professor.projects.groups.store', $project), ['name' => 'Sans fichier'])
+            ->assertSessionHasErrors('subject')
+            ->assertSessionHas('add_group_project_id', $project->id);
+
+        $this->actingAs($professor)
+            ->post(route('professor.projects.groups.store', $project), [
+                'name' => 'Les deux',
+                'existing_group_id' => $alpha->id,
+                'subject' => UploadedFile::fake()->createWithContent('les-deux.pdf', 'trop'),
+            ])
+            ->assertSessionHasErrors('subject');
+
+        $this->actingAs($professor)
+            ->post(route('professor.projects.groups.store', $project), [
+                'name' => 'Mauvais projet',
+                'existing_group_id' => $foreign->id,
+            ])
+            ->assertSessionHasErrors('existing_group_id');
+
+        $this->actingAs($professor)
+            ->post(route('professor.projects.groups.store', $project), [
+                'name' => 'Sujet vide',
+                'existing_group_id' => $empty->id,
+            ])
+            ->assertSessionHasErrors('existing_group_id');
+
+        $this->assertSame(3, $project->groups()->count());
+        $this->assertSame(
+            ['brief-talvence'],
+            collect(Storage::disk('local')->allFiles())->map(
+                fn (string $path) => Storage::disk('local')->get($path),
+            )->all(),
+        );
+
+        $response = $this->actingAs($professor)
+            ->post(route('professor.projects.groups.store', $project), [
+                'name' => 'Relais',
+                'existing_group_id' => $alpha->id,
+            ]);
+
+        $relay = Group::query()->where('name', 'Relais')->firstOrFail();
+        $response->assertSessionHas('success', 'Groupe créé. Code : '.$relay->invite_code);
+        $this->assertSame($subjectPath, $relay->subject_file_path);
+        $this->assertSame('talvence.pdf', $relay->subject_original_name);
+        $this->assertSame($professor->id, $relay->created_by);
+        $this->assertMatchesRegularExpression('/^[A-Z0-9]{8}$/', $relay->invite_code);
+        $this->assertSame(SubmissionStatus::Pending, $relay->submission->status);
+        $this->assertSame(2, $project->fresh()->groups_per_subject);
+        $alpha->refresh();
+        $beta->refresh();
+        $this->assertSame('TALV0001', $alpha->invite_code);
+        $this->assertSame('TALV0002', $beta->invite_code);
+        $this->assertSame($subjectPath, $alpha->subject_file_path);
+        $this->assertSame($subjectPath, $beta->subject_file_path);
+
+        $claire = User::factory()->create();
+        $course->students()->attach($claire->id);
+
+        $this->actingAs($claire)
+            ->get(route('student.groups.index'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->has('professorProjects', 2)
+                ->where('professorProjects', fn ($projects) => collect($projects)->contains(
+                    fn ($entry) => $entry['id'] === $project->id
+                        && collect($entry['groups'])->pluck('name')->all() === ['Relais', 'Sans sujet', 'Talvence 2'],
+                )));
+
+        $this->actingAs($claire)
+            ->post(route('student.groups.join-assigned'), ['group_id' => $relay->id])
+            ->assertSessionHas('success', 'Vous avez rejoint « Relais ».');
+
+        $david = User::factory()->create();
+        $course->students()->attach($david->id);
+
+        $this->actingAs($david)
+            ->get(route('student.groups.index'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('professorProjects', fn ($projects) => collect($projects)->contains(
+                    fn ($entry) => $entry['id'] === $project->id
+                        && $entry['has_claimed_groups'] === true
+                        && collect($entry['groups'])->pluck('name')->all() === ['Sans sujet', 'Talvence 2'],
+                )));
+
+        $this->actingAs($david)
+            ->post(route('student.groups.join'), ['invite_code' => strtolower($relay->invite_code)])
+            ->assertSessionHas('success', 'Vous avez rejoint « Relais ».');
+
+        $this->assertSame(
+            'brief-talvence',
+            $this->actingAs($claire)->get(route('student.groups.subject', $relay))->streamedContent(),
+        );
+
+        $upload = $this->actingAs($professor)
+            ->post(route('professor.projects.groups.store', $project), [
+                'name' => 'Horizon',
+                'subject' => UploadedFile::fake()->createWithContent('horizon.pdf', 'brief-horizon'),
+            ]);
+
+        $horizon = Group::query()->where('name', 'Horizon')->firstOrFail();
+        $upload->assertSessionHas('success', 'Groupe créé. Code : '.$horizon->invite_code);
+        $this->assertSame('horizon.pdf', $horizon->subject_original_name);
+        $this->assertNotSame($subjectPath, $horizon->subject_file_path);
+        $this->assertSame('brief-horizon', Storage::disk('local')->get($horizon->subject_file_path));
+        $this->assertSame('brief-talvence', Storage::disk('local')->get($subjectPath));
+        $this->assertSame(5, $project->groups()->count());
+        $this->assertSame(2, $project->fresh()->groups_per_subject);
+        $this->assertSame('TALV0001', $alpha->fresh()->invite_code);
+        $this->assertSame($subjectPath, $relay->fresh()->subject_file_path);
+        $this->assertDatabaseHas('groups', ['id' => $foreign->id, 'project_id' => $foreignProject->id]);
+
+        $this->actingAs($professor)
+            ->get(route('dashboard'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('courses.0.projects.0.groups', fn ($groups) => collect($groups)
+                    ->firstWhere('name', 'Horizon')['created_by'] === $professor->id
+                    && collect($groups)->firstWhere('name', 'Horizon')['invite_code'] === $horizon->invite_code
+                    && collect($groups)->firstWhere('name', 'Talvence 1')['invite_code'] === 'TALV0001'));
     }
 
     public function test_deleting_a_professor_group_removes_only_that_subject_and_deliverable(): void
@@ -841,6 +1116,17 @@ class ProjectSubjectTest extends TestCase
                 ':count groupes ont été créés. Chaque sujet est partagé par :per groupes.',
                 "Ce fichier est partagé par :count groupes. Ce n'est pas le livrable.",
                 '1 groupe par sujet',
+                'Ce groupe partage le fichier du projet. Les groupes déjà créés restent.',
+                'Déposez un nouveau fichier ou choisissez un sujet déjà utilisé. Un seul groupe est ajouté. Les groupes déjà créés restent.',
+                'Déposez le fichier de sujet de ce groupe. Un seul groupe est ajouté. Les groupes déjà créés restent.',
+                'Nouveau fichier',
+                'Sujet déjà utilisé',
+                'Déposez un fichier ou choisissez un sujet déjà utilisé.',
+                'Indiquez un seul sujet : un nouveau fichier, ou un sujet déjà utilisé.',
+                'Choisissez un sujet de ce projet.',
+                "Ce groupe n'a pas de fichier de sujet.",
+                'Groupe créé. Code : :code',
+                'Ce groupe sera effacé. Le fichier du projet reste. Les étudiants restent inscrits au cours.',
             ] as $key) {
                 $this->assertArrayHasKey($key, $translations);
                 $this->assertNotSame('', $translations[$key]);
