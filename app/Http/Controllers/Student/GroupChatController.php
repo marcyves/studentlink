@@ -9,6 +9,7 @@ use App\Models\Group;
 use App\Models\GroupMessage;
 use App\Services\CourseActivityRecorder;
 use Illuminate\Broadcasting\BroadcastException;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
@@ -17,6 +18,10 @@ use Inertia\Response;
 
 class GroupChatController extends Controller
 {
+    private const SHOW_LIMIT = 100;
+
+    private const POLL_LIMIT = 50;
+
     public function __construct(private CourseActivityRecorder $activities) {}
 
     public function index(): Response
@@ -44,21 +49,25 @@ class GroupChatController extends Controller
 
         $group->load('project');
 
-        $messages = $group->messages()
-            ->with('user')
-            ->oldest()
-            ->limit(100)
-            ->get()
-            ->map(fn (GroupMessage $message) => $this->formatMessage($message));
-
         return Inertia::render('Student/Chat/Show', [
             'group' => [
                 'id' => $group->id,
                 'name' => $group->name,
                 'project' => $group->project->title,
             ],
-            'messages' => $messages,
+            'messages' => $this->messagesFor($group, null, self::SHOW_LIMIT),
             'members' => $group->members()->pluck('name'),
+        ]);
+    }
+
+    public function poll(Request $request, Group $group): JsonResponse
+    {
+        $this->authorizeGroupMember($group);
+
+        $after = max(0, $request->integer('after'));
+
+        return response()->json([
+            'messages' => $this->messagesFor($group, $after > 0 ? $after : null, self::POLL_LIMIT),
         ]);
     }
 
@@ -105,6 +114,30 @@ class GroupChatController extends Controller
         if (! auth()->user()->groups()->where('groups.id', $group->id)->exists()) {
             abort(403);
         }
+    }
+
+    private function messagesFor(Group $group, ?int $afterId, int $limit)
+    {
+        $query = $group->messages()->with('user');
+
+        if ($afterId) {
+            $messages = $query
+                ->where('id', '>', $afterId)
+                ->orderBy('id')
+                ->limit($limit)
+                ->get();
+        } else {
+            $messages = $query
+                ->orderByDesc('id')
+                ->limit($limit)
+                ->get()
+                ->sortBy('id')
+                ->values();
+        }
+
+        return $messages
+            ->map(fn (GroupMessage $message) => $this->formatMessage($message))
+            ->values();
     }
 
     private function formatMessage(GroupMessage $message): array

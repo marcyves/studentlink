@@ -66,6 +66,7 @@ Route::middleware(['auth', 'verified', 'student'])->prefix('student')->name('stu
     Route::get('/evaluations/{evaluation}', [PeerEvaluationController::class, 'show'])->name('evaluations.show');
     Route::put('/evaluations/{evaluation}', [PeerEvaluationController::class, 'update'])->name('evaluations.update');
     Route::get('/chat', [GroupChatController::class, 'index'])->name('chat.index');
+    Route::get('/chat/{group}/messages', [GroupChatController::class, 'poll'])->name('chat.messages');
     Route::get('/chat/{group}', [GroupChatController::class, 'show'])->name('chat.show');
     Route::post('/chat/{group}', [GroupChatController::class, 'store'])->name('chat.store');
 });
