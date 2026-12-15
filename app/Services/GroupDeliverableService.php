@@ -122,7 +122,8 @@ class GroupDeliverableService
      *     can_request_change: bool,
      *     change_requested: bool,
      *     change_requests_count: int,
-     *     change_requests_required: int
+     *     change_requests_required: int,
+     *     revision: array{0: int, 1: int, 2: int}
      * }
      */
     public function replacementState(Group $group, User $user): array
@@ -156,6 +157,29 @@ class GroupDeliverableService
             'change_requested' => $submitted && ! $isPoster && $alreadyRequested,
             'change_requests_count' => $voterIds->filter(fn (int $id) => $requestedIds->contains($id))->count(),
             'change_requests_required' => $voterIds->count(),
+            'revision' => $this->revision($group, $submission),
+        ];
+    }
+
+    /**
+     * Ordered snapshot of the current deliverable: submission time, latest
+     * archive id, then latest change-request id. An open page uses it to
+     * ignore a poll that left before a newer cancellation.
+     *
+     * @return array{0: int, 1: int, 2: int}
+     */
+    private function revision(Group $group, ?Submission $submission): array
+    {
+        if (array_key_exists('latest_archive_id', $group->getAttributes())) {
+            $archiveId = $group->getAttribute('latest_archive_id');
+        } else {
+            $archiveId = $group->submissionArchives()->max('id');
+        }
+
+        return [
+            $submission?->updated_at?->getTimestamp() ?? 0,
+            (int) ($archiveId ?? 0),
+            (int) (collect($submission?->changeRequests)->max('id') ?? 0),
         ];
     }
 

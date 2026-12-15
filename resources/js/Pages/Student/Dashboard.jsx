@@ -1,6 +1,5 @@
 import DeliverablePreview from '@/Components/DeliverablePreview';
 import RichText from '@/Components/RichText';
-import FlashMessage from '@/Components/FlashMessage';
 import Icon from '@/Components/Icon';
 import InputError from '@/Components/InputError';
 import InputLabel from '@/Components/InputLabel';
@@ -9,7 +8,60 @@ import SecondaryButton from '@/Components/SecondaryButton';
 import TextInput from '@/Components/TextInput';
 import StudentLayout from '@/Layouts/StudentLayout';
 import { useT } from '@/i18n';
-import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
+import { Head, Link, router, useForm, usePage, usePoll } from '@inertiajs/react';
+import { useEffect, useState } from 'react';
+
+const DASHBOARD_POLL_MS = 2000;
+
+const dashboardPollRequest = {
+    only: ['groups', 'stats'],
+};
+
+const dashboardPollOptions = {
+    mode: 'rest',
+};
+
+function revisionRank(revision) {
+    const parts = Array.isArray(revision) ? revision : [];
+
+    return [0, 1, 2].map((index) => Number(parts[index]) || 0);
+}
+
+function compareRevision(left, right) {
+    const a = revisionRank(left);
+    const b = revisionRank(right);
+
+    for (let index = 0; index < a.length; index += 1) {
+        if (a[index] !== b[index]) {
+            return a[index] - b[index];
+        }
+    }
+
+    return 0;
+}
+
+function snapshotIsStale(incoming, current) {
+    const currentById = new Map(current.map((group) => [group.id, group.revision]));
+
+    return incoming.some((group) => {
+        const previous = currentById.get(group.id);
+
+        return previous !== undefined && compareRevision(group.revision, previous) < 0;
+    });
+}
+
+function depositReopened(incoming, current) {
+    const currentById = new Map(current.map((group) => [group.id, group]));
+
+    return incoming.some((group) => {
+        const previous = currentById.get(group.id);
+
+        return previous !== undefined
+            && previous.can_submit === false
+            && group.can_submit === true
+            && compareRevision(group.revision, previous.revision) > 0;
+    });
+}
 
 const deliverableHints = {
     none: "Aucun contenu n'est demandé. Confirmez simplement le rendu.",
@@ -198,37 +250,99 @@ function DeliverableChangeRequest({ group }) {
     );
 }
 
+function DashboardFlash({ banner }) {
+    if (!banner?.success && !banner?.error) {
+        return null;
+    }
+
+    return (
+        <div className="mb-4 space-y-3">
+            {banner.success && (
+                <div className="rounded-studentlink border border-tertiary-container/30 bg-tertiary-container/10 px-4 py-3 text-sm text-on-surface">
+                    {banner.success}
+                </div>
+            )}
+            {banner.error && (
+                <div className="rounded-studentlink border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-800">
+                    {banner.error}
+                </div>
+            )}
+        </div>
+    );
+}
+
 export default function Dashboard({ groups, stats }) {
     const t = useT();
+    const pageFlash = usePage().props.flash;
+    const [snapshot, setSnapshot] = useState({ groups, stats });
+    const [appliedGroups, setAppliedGroups] = useState(groups);
+    const [banner, setBanner] = useState(pageFlash);
+    const [bannerSource, setBannerSource] = useState(pageFlash);
+
+    if (pageFlash !== bannerSource) {
+        setBannerSource(pageFlash);
+        setBanner(pageFlash);
+    }
+
+    if (groups !== appliedGroups) {
+        setAppliedGroups(groups);
+        if (!snapshotIsStale(groups, snapshot.groups)) {
+            if (depositReopened(groups, snapshot.groups) && pageFlash === bannerSource) {
+                setBanner(null);
+            }
+            setSnapshot({ groups, stats });
+        }
+    }
+
+    // Classmates leave this page open. Poll so a cancelled deliverable
+    // brings the file deposit back without a manual reload.
+    usePoll(DASHBOARD_POLL_MS, dashboardPollRequest, dashboardPollOptions);
+
+    useEffect(() => {
+        const refreshWhenVisible = () => {
+            if (document.visibilityState !== 'visible') {
+                return;
+            }
+
+            router.reload(dashboardPollRequest);
+        };
+
+        document.addEventListener('visibilitychange', refreshWhenVisible);
+
+        return () => document.removeEventListener('visibilitychange', refreshWhenVisible);
+    }, []);
+
+    const visibleGroups = snapshot.groups;
+    const visibleStats = snapshot.stats;
 
     return (
         <StudentLayout title={t('Tableau de bord')}>
             <Head title={t('Tableau de bord')} />
-            <FlashMessage />
+            <DashboardFlash banner={banner} />
 
             <section className="space-y-3">
                 <div className="flex items-center justify-between">
                     <h2 className="text-sm font-semibold uppercase tracking-wide text-on-surface/50">
                         {t('Mes groupes')}
                     </h2>
-                    {stats.pendingEvaluations > 0 && (
+                    {visibleStats.pendingEvaluations > 0 && (
                         <Link
                             href={route('student.evaluations.index')}
                             className="text-xs font-medium text-secondary"
                         >
-                            {stats.pendingEvaluations > 1
-                                ? t(':count évaluations à faire', { count: stats.pendingEvaluations })
-                                : t(':count évaluation à faire', { count: stats.pendingEvaluations })}{' '}
+                            {visibleStats.pendingEvaluations > 1
+                                ? t(':count évaluations à faire', { count: visibleStats.pendingEvaluations })
+                                : t(':count évaluation à faire', { count: visibleStats.pendingEvaluations })}{' '}
                             →
                         </Link>
                     )}
                 </div>
-                {groups.length === 0 ? (
+                {visibleGroups.length === 0 ? (
                     <p className="rounded-studentlink border border-dashed border-line p-6 text-center text-sm text-on-surface/60">
                         {t("Aucun groupe pour l'instant.")}
                     </p>
                 ) : (
-                    groups.map((group) => (
+                    visibleGroups.map((group) => (
                         <article
                             key={group.id}
                             className="rounded-studentlink border border-line bg-card p-4"
