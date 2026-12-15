@@ -1,10 +1,12 @@
 <?php
 
+use App\Enums\InterfaceLocale;
 use App\Http\Controllers\Admin\AccessRequestController as AdminAccessRequestController;
 use App\Http\Controllers\Admin\ConnectionStatisticsController;
 use App\Http\Controllers\Admin\DashboardController as AdminDashboardController;
 use App\Http\Controllers\Admin\SettingsController as AdminSettingsController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\GuestLocaleController;
 use App\Http\Controllers\Professor\CourseActivityController;
 use App\Http\Controllers\Professor\CourseController as ProfessorCourseController;
 use App\Http\Controllers\Professor\GradeExportController;
@@ -31,8 +33,13 @@ Route::get('/', function () {
             'canLogin' => Route::has('login'),
             'canRegister' => Route::has('register'),
             'registrationHint' => app(EmailDomainService::class)->registrationHint(),
+            'locales' => InterfaceLocale::options(),
         ]);
 });
+
+Route::patch('/locale', [GuestLocaleController::class, 'update'])
+    ->middleware('guest')
+    ->name('locale.update');
 
 Route::post('/professor-access', [ProfessorAccessRequestController::class, 'store'])
     ->name('professor-access.store');

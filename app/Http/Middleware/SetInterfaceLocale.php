@@ -16,7 +16,11 @@ class SetInterfaceLocale
 
     public function handle(Request $request, Closure $next): Response
     {
-        $locale = $this->locales->for($request->user());
+        $guestLocale = $request->hasSession()
+            ? $request->session()->get(InterfaceLocaleResolver::GUEST_SESSION_KEY)
+            : null;
+
+        $locale = $this->locales->for($request->user(), $guestLocale);
 
         App::setLocale($locale);
         Carbon::setLocale($locale);
