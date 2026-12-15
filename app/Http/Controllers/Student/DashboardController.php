@@ -240,6 +240,7 @@ class DashboardController extends Controller
                 'submission.changeRequests',
                 'creator',
             ])
+            ->withMax('submissionArchives as latest_archive_id', 'id')
             ->orderBy('groups.name')
             ->orderBy('groups.id')
             ->get();

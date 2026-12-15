@@ -370,6 +370,79 @@ class DeliverableTest extends TestCase
         Storage::disk('public')->assertExists($archivedPath);
     }
 
+    public function test_an_open_dashboard_partial_reload_shows_the_deposit_after_cancellation(): void
+    {
+        [$poster, , $group] = $this->seedProject(DeliverableType::File);
+        $first = User::factory()->create();
+        $second = User::factory()->create();
+        $group->members()->attach([
+            $first->id => ['is_leader' => false],
+            $second->id => ['is_leader' => false],
+        ]);
+
+        $this->postSubmission($poster, $group, DeliverableType::File)->assertRedirect();
+
+        $this->actingAs($first)
+            ->post(route('student.groups.submission.change-request', $group))
+            ->assertRedirect()
+            ->assertSessionHas('success', 'Votre demande de changement a été enregistrée.');
+
+        $watching = $this->actingAs($first)->get(route('dashboard'));
+        $watching->assertOk()->assertInertia(fn ($page) => $page
+            ->where('groups.0.can_submit', false)
+            ->where('groups.0.change_requests_count', 1)
+            ->where('groups.0.deliverable.submitted', true));
+
+        $revisionWhileWaiting = $watching->inertiaProps('groups.0.revision');
+        $this->assertCount(3, $revisionWhileWaiting);
+        $this->assertSame(0, $revisionWhileWaiting[1]);
+
+        $version = $watching->inertiaPage()['version'];
+
+        $this->actingAs($second)
+            ->post(route('student.groups.submission.change-request', $group))
+            ->assertRedirect()
+            ->assertSessionHas('success', 'Le livrable a été archivé. Le groupe peut en déposer un nouveau.');
+
+        $reload = $this->actingAs($first)
+            ->get(route('dashboard'), [
+                'X-Inertia' => 'true',
+                'X-Inertia-Version' => (string) $version,
+                'X-Inertia-Partial-Component' => 'Student/Dashboard',
+                'X-Inertia-Partial-Data' => 'groups,stats',
+            ]);
+
+        $reload->assertOk();
+        $reload->assertJsonPath('component', 'Student/Dashboard');
+        $reload->assertJsonPath('props.groups.0.can_submit', true);
+        $reload->assertJsonPath('props.groups.0.can_request_change', false);
+        $reload->assertJsonPath('props.groups.0.change_requested', false);
+        $reload->assertJsonPath('props.groups.0.is_poster', false);
+        $reload->assertJsonPath('props.groups.0.submission.status', 'pending');
+        $reload->assertJsonPath('props.groups.0.deliverable.submitted', false);
+        $reload->assertJsonPath('props.groups.0.deliverable.url', null);
+        $reload->assertJsonPath('props.groups.0.deliverable.message', "Ce groupe n'a pas encore rendu son livrable.");
+        $reload->assertJsonPath('props.groups.0.project.deliverable_type', 'file');
+
+        $revisionAfter = $reload->json('props.groups.0.revision');
+        $this->assertCount(3, $revisionAfter);
+        $this->assertGreaterThan($revisionWhileWaiting[1], $revisionAfter[1]);
+
+        $posterReload = $this->actingAs($poster)
+            ->get(route('dashboard'), [
+                'X-Inertia' => 'true',
+                'X-Inertia-Version' => (string) $version,
+                'X-Inertia-Partial-Component' => 'Student/Dashboard',
+                'X-Inertia-Partial-Data' => 'groups,stats',
+            ]);
+
+        $posterReload->assertOk();
+        $posterReload->assertJsonPath('props.groups.0.can_submit', true);
+        $posterReload->assertJsonPath('props.groups.0.is_poster', false);
+        $posterReload->assertJsonPath('props.groups.0.deliverable.submitted', false);
+        $posterReload->assertJsonPath('props.groups.0.project.deliverable_type', 'file');
+    }
+
     public function test_the_only_member_cannot_cancel_the_deliverable(): void
     {
         [$author, , $group] = $this->seedProject(DeliverableType::Link);
