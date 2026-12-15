@@ -1479,22 +1479,12 @@ function GroupDeliverableLink({ deliverable }) {
         return null;
     }
 
-    const isFile =
-        deliverable.type === 'file' ||
-        deliverable.type === 'image' ||
-        deliverable.type === 'video';
-    const href = isFile ? deliverable.url : deliverable.link;
-
-    if (!href || (!isFile && !isHttpUrl(href))) {
-        return null;
-    }
-
     const className =
         'mt-2 inline-flex items-center gap-1 font-medium text-primary underline decoration-rose/60 underline-offset-2 hover:decoration-rose';
 
-    if (isFile) {
+    if (deliverable.url) {
         return (
-            <a href={href} download={deliverable.original_name || true} className={className}>
+            <a href={deliverable.url} download={deliverable.original_name || true} className={className}>
                 <Icon name="download" className="text-base" />
                 {t('Télécharger :name', {
                     name: deliverable.original_name || t('le fichier'),
@@ -1503,8 +1493,12 @@ function GroupDeliverableLink({ deliverable }) {
         );
     }
 
+    if (!isHttpUrl(deliverable.link)) {
+        return null;
+    }
+
     return (
-        <a href={href} target="_blank" rel="noopener noreferrer" className={className}>
+        <a href={deliverable.link} target="_blank" rel="noopener noreferrer" className={className}>
             <Icon name="link" className="text-base" />
             {t('Voir le livrable')}
         </a>

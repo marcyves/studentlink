@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Enums\DeliverableType;
 use App\Enums\EvaluationType;
+use App\Enums\PeerEvaluationStatus;
 use App\Enums\SubmissionStatus;
 use App\Models\Course;
 use App\Models\Group;
@@ -139,7 +140,7 @@ class DeliverableTest extends TestCase
                 ->component('Student/Evaluations/Show')
                 ->where('evaluation.deliverable.type', $type->value)
                 ->where('evaluation.deliverable.type_label', $type->label())
-                ->where('evaluation.deliverable.submitted', true)
+                ->where('evaluation.deliverable.submitted', $type !== DeliverableType::None)
                 ->where('evaluation.deliverable.message', $this->expectedMessage($type))
                 ->where('evaluation.deliverable.url', $this->expectedUrl($type, $submission))
                 ->where('evaluation.deliverable.link', $this->expectedLink($type))
@@ -210,6 +211,27 @@ class DeliverableTest extends TestCase
             ->assertRedirect();
 
         $this->assertSame(SubmissionStatus::Submitted, $group->submission->fresh()->status);
+
+        $group->load('project.course');
+
+        $this->actingAs($author)
+            ->get(route('dashboard'))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('groups.0.submission.status', 'pending')
+                ->where('groups.0.submission.label', 'En cours')
+                ->where('groups.0.can_submit', true)
+                ->where('groups.0.deliverable.submitted', false)
+                ->where('groups.0.deliverable.message', "Aucun livrable n'a été demandé."));
+
+        $this->actingAs($group->project->course->professor)
+            ->get(route('dashboard'))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('courses.0.stats.submitted', 0)
+                ->where('courses.0.projects.0.groups.0.submission_status', 'pending')
+                ->where('courses.0.projects.0.groups.0.submission_label', 'En cours')
+                ->where('courses.0.projects.0.groups.0.deliverable.submitted', false));
     }
 
     public function test_a_second_post_is_refused(): void
@@ -513,6 +535,168 @@ class DeliverableTest extends TestCase
         $this->assertSame(SubmissionStatus::Submitted, $group->submission->fresh()->status);
     }
 
+    public function test_a_deliverable_is_visible_only_when_the_current_row_has_a_file_or_link(): void
+    {
+        Storage::fake('local');
+
+        $professor = User::factory()->professor()->create();
+        $otherProfessor = User::factory()->professor()->create();
+        $member = User::factory()->create(['name' => 'Léa']);
+        $emptyMember = User::factory()->create(['name' => 'Camille']);
+        $linkMember = User::factory()->create(['name' => 'Nina']);
+        $reviewer = User::factory()->create();
+        $outsider = User::factory()->create();
+
+        $project = Project::create([
+            'course_id' => Course::create([
+                'professor_id' => $professor->id,
+                'title' => 'Cours',
+                'code' => 'C-'.str()->random(6),
+                'join_code' => strtoupper(str()->random(8)),
+            ])->id,
+            'title' => 'Projet',
+            'deliverable_type' => DeliverableType::File,
+        ]);
+
+        $withFile = $this->groupWithMember($project, $member, 'Dossier');
+        Storage::disk('local')->put('submissions/'.$withFile->id.'/rapport.pdf', 'contenu-local');
+        $withFile->submission()->create([
+            'status' => SubmissionStatus::Submitted,
+            'file_path' => 'submissions/'.$withFile->id.'/rapport.pdf',
+            'original_name' => 'rapport.pdf',
+            'submitted_by' => $member->id,
+            'submitted_at' => now(),
+        ]);
+
+        $empty = $this->groupWithMember($project, $emptyMember, 'Vide');
+        Storage::disk('public')->put('submissions/'.$empty->id.'/archive.pdf', 'ancien');
+        $emptySubmission = $empty->submission()->create([
+            'status' => SubmissionStatus::Submitted,
+            'file_path' => 'submissions/'.$empty->id.'/manquant.pdf',
+            'submitted_by' => $emptyMember->id,
+            'submitted_at' => now(),
+        ]);
+        SubmissionArchive::query()->create([
+            'group_id' => $empty->id,
+            'submission_id' => $emptySubmission->id,
+            'submitted_by' => $emptyMember->id,
+            'status' => SubmissionStatus::Archived,
+            'file_path' => 'submissions/'.$empty->id.'/archive.pdf',
+            'original_name' => 'archive.pdf',
+            'submitted_at' => now()->subHour(),
+            'archived_at' => now(),
+        ]);
+
+        $linked = $this->groupWithMember($project, $linkMember, 'Lien');
+        $linked->submission()->create([
+            'status' => SubmissionStatus::Submitted,
+            'url' => 'https://example.com/dossier',
+            'submitted_by' => $linkMember->id,
+            'submitted_at' => now(),
+        ]);
+
+        PeerEvaluation::query()->create([
+            'project_id' => $project->id,
+            'reviewer_id' => $reviewer->id,
+            'type' => EvaluationType::Inter,
+            'reviewee_group_id' => $withFile->id,
+            'status' => PeerEvaluationStatus::Pending,
+        ]);
+
+        $download = route('groups.deliverable', $withFile);
+
+        $this->actingAs($professor)
+            ->get(route('dashboard'))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('courses.0.stats.submitted', 2)
+                ->where('courses.0.projects.0.groups.0.name', 'Dossier')
+                ->where('courses.0.projects.0.groups.0.submission_status', 'submitted')
+                ->where('courses.0.projects.0.groups.0.submission_label', 'Rendu')
+                ->where('courses.0.projects.0.groups.0.deliverable.submitted', true)
+                ->where('courses.0.projects.0.groups.0.deliverable.url', $download)
+                ->where('courses.0.projects.0.groups.0.deliverable.original_name', 'rapport.pdf')
+                ->where('courses.0.projects.0.groups.1.name', 'Vide')
+                ->where('courses.0.projects.0.groups.1.submission_status', 'pending')
+                ->where('courses.0.projects.0.groups.1.submission_label', 'En cours')
+                ->where('courses.0.projects.0.groups.1.deliverable.submitted', false)
+                ->where('courses.0.projects.0.groups.1.deliverable.url', null)
+                ->where('courses.0.projects.0.groups.1.deliverable.link', null)
+                ->where('courses.0.projects.0.groups.1.deliverable.message', "Ce groupe n'a pas encore rendu son livrable.")
+                ->where('courses.0.projects.0.groups.2.name', 'Lien')
+                ->where('courses.0.projects.0.groups.2.submission_label', 'Rendu')
+                ->where('courses.0.projects.0.groups.2.deliverable.submitted', true)
+                ->where('courses.0.projects.0.groups.2.deliverable.type', 'link')
+                ->where('courses.0.projects.0.groups.2.deliverable.link', 'https://example.com/dossier')
+                ->where('courses.0.projects.0.groups.2.deliverable.url', null));
+
+        $this->actingAs($member)
+            ->get(route('dashboard'))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('groups.0.submission.label', 'Rendu')
+                ->where('groups.0.can_submit', false)
+                ->where('groups.0.deliverable.submitted', true)
+                ->where('groups.0.deliverable.url', $download));
+
+        $this->actingAs($linkMember)
+            ->get(route('dashboard'))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('groups.0.submission.label', 'Rendu')
+                ->where('groups.0.deliverable.submitted', true)
+                ->where('groups.0.deliverable.link', 'https://example.com/dossier'));
+
+        $this->actingAs($emptyMember)
+            ->get(route('dashboard'))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('groups.0.submission.status', 'pending')
+                ->where('groups.0.submission.label', 'En cours')
+                ->where('groups.0.can_submit', true)
+                ->where('groups.0.deliverable.submitted', false)
+                ->where('groups.0.deliverable.url', null));
+
+        foreach ([$professor, $member, $reviewer] as $viewer) {
+            $response = $this->actingAs($viewer)->get($download);
+            $response->assertOk();
+            $this->assertSame('contenu-local', $response->streamedContent());
+            $this->assertStringContainsString('rapport.pdf', (string) $response->headers->get('content-disposition'));
+        }
+
+        $this->actingAs($outsider)->get($download)->assertForbidden();
+        $this->actingAs($otherProfessor)->get($download)->assertForbidden();
+        $this->actingAs($professor)->get(route('groups.deliverable', $empty))->assertNotFound();
+
+        $this->actingAs($emptyMember)
+            ->post(route('student.groups.submission.store', $empty), [
+                'file' => UploadedFile::fake()->create('notes.pdf', 20, 'application/pdf'),
+            ])
+            ->assertRedirect()
+            ->assertSessionHas('success');
+
+        $empty->unsetRelation('submission');
+        $fresh = $empty->submission()->firstOrFail();
+        $this->assertSame(SubmissionStatus::Submitted, $fresh->status);
+        $this->assertSame('notes.pdf', $fresh->original_name);
+        Storage::disk('public')->assertExists($fresh->file_path);
+        Storage::disk('public')->assertExists('submissions/'.$empty->id.'/archive.pdf');
+
+        $this->actingAs($emptyMember)
+            ->get(route('dashboard'))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('groups.0.submission.label', 'Rendu')
+                ->where('groups.0.can_submit', false)
+                ->where('groups.0.deliverable.submitted', true)
+                ->where('groups.0.deliverable.url', route('groups.deliverable', $empty))
+                ->where('groups.0.deliverable.original_name', 'notes.pdf'));
+
+        $replaced = $this->actingAs($professor)->get(route('groups.deliverable', $empty));
+        $replaced->assertOk();
+        $this->assertStringContainsString('notes.pdf', (string) $replaced->headers->get('content-disposition'));
+    }
+
     /**
      * @return array<string, array{0: DeliverableType}>
      */
@@ -526,6 +710,18 @@ class DeliverableTest extends TestCase
             'vidéo' => [DeliverableType::Video],
             'vidéo youtube' => [DeliverableType::Youtube],
         ];
+    }
+
+    private function groupWithMember(Project $project, User $member, string $name): Group
+    {
+        $group = Group::create([
+            'project_id' => $project->id,
+            'created_by' => $member->id,
+            'name' => $name,
+        ]);
+        $group->members()->attach($member->id, ['is_leader' => true]);
+
+        return $group;
     }
 
     /**
@@ -630,7 +826,7 @@ class DeliverableTest extends TestCase
             return null;
         }
 
-        return Storage::disk('public')->url($submission->file_path);
+        return route('groups.deliverable', $submission->group_id);
     }
 
     private function expectedLink(DeliverableType $type): ?string

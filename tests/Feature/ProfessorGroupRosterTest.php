@@ -81,6 +81,8 @@ class ProfessorGroupRosterTest extends TestCase
                 ])
                 ->missing('courses.0.projects.0.groups.0.members.0.email')
                 ->where('courses.0.projects.0.groups.0.deliverable.submitted', true)
+                ->where('courses.0.projects.0.groups.0.submission_status', 'submitted')
+                ->where('courses.0.projects.0.groups.0.submission_label', 'Rendu')
                 ->where('courses.0.projects.0.groups.0.deliverable.type', 'link')
                 ->where('courses.0.projects.0.groups.0.deliverable.link', 'https://example.com/alpha')
                 ->where('courses.0.projects.0.groups.0.deliverable.url', null)
@@ -91,9 +93,12 @@ class ProfessorGroupRosterTest extends TestCase
                 ->where('courses.0.projects.0.groups.1.deliverable.link', null)
                 ->where('courses.0.projects.0.groups.2.members_count', 1)
                 ->where('courses.0.projects.0.groups.2.members.0.name', 'Léo Martin')
-                ->where('courses.0.projects.0.groups.2.deliverable.submitted', true)
+                ->where('courses.0.projects.0.groups.2.deliverable.submitted', false)
+                ->where('courses.0.projects.0.groups.2.submission_status', 'pending')
+                ->where('courses.0.projects.0.groups.2.submission_label', 'En cours')
                 ->where('courses.0.projects.0.groups.2.deliverable.link', null)
                 ->where('courses.0.projects.0.groups.2.deliverable.url', null)
+                ->where('courses.0.stats.submitted', 1)
                 ->where('courses.0.projects.0.groups.3.name', 'Équipe Delta')
                 ->where('courses.0.projects.0.groups.3.members_count', 0)
                 ->where('courses.0.projects.0.groups.3.members', [])
@@ -138,7 +143,7 @@ class ProfessorGroupRosterTest extends TestCase
                 ->where('courses.0.projects.0.groups.0.deliverable.submitted', true)
                 ->where('courses.0.projects.0.groups.0.deliverable.type', 'file')
                 ->where('courses.0.projects.0.groups.0.deliverable.original_name', 'rapport.pdf')
-                ->where('courses.0.projects.0.groups.0.deliverable.url', Storage::disk('public')->url($path))
+                ->where('courses.0.projects.0.groups.0.deliverable.url', route('groups.deliverable', $group))
                 ->where('courses.0.projects.0.groups.0.deliverable.link', null));
     }
 

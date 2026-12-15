@@ -8,14 +8,18 @@ use App\Models\Submission;
 use App\Models\SubmissionArchive;
 use App\Models\SubmissionChangeRequest;
 use App\Models\User;
+use App\Support\DeliverablePresenter;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 class GroupDeliverableService
 {
+    public function __construct(private DeliverablePresenter $deliverables) {}
+
     /**
      * The current row is the only deliverable the group may post against.
-     * Call this inside a transaction: a submitted row refuses another post.
+     * Call this inside a transaction: a row that already has a file or link
+     * refuses another post. A submitted row with neither can be replaced.
      */
     public function lockCurrentForPost(Group $group): Submission
     {
@@ -24,7 +28,7 @@ class GroupDeliverableService
             ->lockForUpdate()
             ->first();
 
-        if ($submission?->status === SubmissionStatus::Submitted) {
+        if ($submission !== null && $this->deliverables->hasCurrentDeliverable($submission)) {
             abort(403, __('Un livrable est déjà déposé pour ce groupe.'));
         }
 
@@ -54,7 +58,7 @@ class GroupDeliverableService
                 ->lockForUpdate()
                 ->first();
 
-            if ($submission === null || $submission->status !== SubmissionStatus::Submitted) {
+            if ($submission === null || ! $this->deliverables->hasCurrentDeliverable($submission)) {
                 abort(403, __('Aucun livrable à modifier.'));
             }
 
@@ -83,7 +87,7 @@ class GroupDeliverableService
                 ->lockForUpdate()
                 ->first();
 
-            if (! $submission instanceof Submission || $submission->status !== SubmissionStatus::Submitted) {
+            if (! $submission instanceof Submission || ! $this->deliverables->hasCurrentDeliverable($submission)) {
                 return false;
             }
 
@@ -129,7 +133,7 @@ class GroupDeliverableService
     public function replacementState(Group $group, User $user): array
     {
         $submission = $group->submission;
-        $submitted = $submission?->status === SubmissionStatus::Submitted;
+        $submitted = $submission !== null && $this->deliverables->hasCurrentDeliverable($submission);
 
         if ($submission !== null) {
             $submission->loadMissing('submitter', 'changeRequests');

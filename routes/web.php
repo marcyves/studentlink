@@ -6,6 +6,7 @@ use App\Http\Controllers\Admin\ConnectionStatisticsController;
 use App\Http\Controllers\Admin\DashboardController as AdminDashboardController;
 use App\Http\Controllers\Admin\SettingsController as AdminSettingsController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\DeliverableDownloadController;
 use App\Http\Controllers\GuestLocaleController;
 use App\Http\Controllers\Professor\CourseActivityController;
 use App\Http\Controllers\Professor\CourseController as ProfessorCourseController;
@@ -48,6 +49,10 @@ Route::post('/professor-access', [ProfessorAccessRequestController::class, 'stor
 Route::get('/dashboard', DashboardController::class)
     ->middleware(['auth', 'verified'])
     ->name('dashboard');
+
+Route::get('/groups/{group}/deliverable', DeliverableDownloadController::class)
+    ->middleware(['auth', 'verified'])
+    ->name('groups.deliverable');
 
 Route::middleware(['auth', 'verified', 'student'])->prefix('student')->name('student.')->group(function () {
     Route::post('/courses/join', [StudentDashboardController::class, 'joinCourse'])->name('courses.join');
