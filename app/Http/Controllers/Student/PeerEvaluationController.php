@@ -466,7 +466,7 @@ class PeerEvaluationController extends Controller
                 'title' => $evaluation->project->title,
                 'ends_at' => $evaluation->project->ends_at?->format('d/m/Y H:i'),
             ],
-            'submission_status' => $evaluation->revieweeGroup?->submission?->status->label(),
+            'submission_status' => $this->deliverables->displayStatus($evaluation->revieweeGroup?->submission)?->label(),
         ];
 
         if ($includeCriteria) {

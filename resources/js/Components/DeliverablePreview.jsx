@@ -7,7 +7,7 @@ export default function DeliverablePreview({ deliverable }) {
         return null;
     }
 
-    if (deliverable.type === 'none') {
+    if (deliverable.type === 'none' && !deliverable.submitted) {
         return (
             <p className="text-sm text-on-surface/70">
                 {t("Aucun livrable n'a été demandé.")}
@@ -67,7 +67,7 @@ export default function DeliverablePreview({ deliverable }) {
         );
     }
 
-    if (deliverable.type === 'file' && deliverable.url) {
+    if (deliverable.url) {
         return (
             <a
                 href={deliverable.url}
@@ -82,5 +82,26 @@ export default function DeliverablePreview({ deliverable }) {
         );
     }
 
-    return null;
+    if (deliverable.link && isHttpUrl(deliverable.link)) {
+        return (
+            <a
+                href={deliverable.link}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="break-all text-sm font-medium text-primary underline decoration-rose underline-offset-2"
+            >
+                {deliverable.link}
+            </a>
+        );
+    }
+
+    return (
+        <p className="text-sm text-on-surface/70">
+            {t("Ce groupe n'a pas encore rendu son livrable.")}
+        </p>
+    );
+}
+
+function isHttpUrl(value) {
+    return typeof value === 'string' && /^https?:\/\//i.test(value);
 }

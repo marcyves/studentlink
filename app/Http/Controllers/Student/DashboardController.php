@@ -438,6 +438,8 @@ class DashboardController extends Controller
 
     private function formatGroup(Group $group, User $user): array
     {
+        $status = $this->deliverables->displayStatus($group->submission);
+
         return [
             'id' => $group->id,
             'name' => $group->name,
@@ -455,10 +457,10 @@ class DashboardController extends Controller
             ],
             'members_count' => $group->members->count(),
             'subject' => $this->subjectForMember($group),
-            'submission' => $group->submission ? [
-                'status' => $group->submission->status->value,
-                'label' => $group->submission->status->label(),
-            ] : null,
+            'submission' => $status === null ? null : [
+                'status' => $status->value,
+                'label' => $status->label(),
+            ],
             'deliverable' => $this->deliverables->present($group->project, $group->submission),
         ];
     }

@@ -84,33 +84,37 @@ class DashboardController extends Controller
                                 'label' => $project->restitutionPlan?->status->label(),
                             ]
                             : null,
-                        'groups' => $project->groups->sortBy('id')->values()->map(fn (Group $group) => [
-                            'id' => $group->id,
-                            'name' => $group->name,
-                            'created_by' => $group->created_by,
-                            'invite_code' => $group->invite_code,
-                            'members_count' => $group->members->count(),
-                            'members' => $this->memberRoster($group),
-                            'deliverable' => $this->deliverables->present($project, $group->submission),
-                            'submission_status' => $group->submission?->status->value,
-                            'submission_label' => $group->submission?->status->label(),
-                            'subject_share' => filled($group->subject_file_path)
-                                ? substr(hash('sha256', $group->subject_file_path), 0, 12)
-                                : null,
-                            'subject' => [
-                                'available' => filled($group->subject_file_path),
-                                'name' => $group->subject_original_name,
-                                'url' => filled($group->subject_file_path)
-                                    ? route('professor.projects.groups.subject.download', [$project, $group])
+                        'groups' => $project->groups->sortBy('id')->values()->map(function (Group $group) use ($project) {
+                            $status = $this->deliverables->displayStatus($group->submission);
+
+                            return [
+                                'id' => $group->id,
+                                'name' => $group->name,
+                                'created_by' => $group->created_by,
+                                'invite_code' => $group->invite_code,
+                                'members_count' => $group->members->count(),
+                                'members' => $this->memberRoster($group),
+                                'deliverable' => $this->deliverables->present($project, $group->submission),
+                                'submission_status' => $status?->value,
+                                'submission_label' => $status?->label(),
+                                'subject_share' => filled($group->subject_file_path)
+                                    ? substr(hash('sha256', $group->subject_file_path), 0, 12)
                                     : null,
-                            ],
-                        ]),
+                                'subject' => [
+                                    'available' => filled($group->subject_file_path),
+                                    'name' => $group->subject_original_name,
+                                    'url' => filled($group->subject_file_path)
+                                        ? route('professor.projects.groups.subject.download', [$project, $group])
+                                        : null,
+                                ],
+                            ];
+                        }),
                         'score_signals' => $signals[$project->id] ?? [],
                     ]),
                     'stats' => [
                         'groups' => $groups->count(),
                         'submitted' => $groups->filter(
-                            fn (Group $g) => $g->submission?->status->value === 'submitted'
+                            fn (Group $g) => $this->deliverables->hasCurrentDeliverable($g->submission)
                         )->count(),
                     ],
                 ];
