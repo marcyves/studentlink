@@ -10,10 +10,13 @@ use App\Models\Project;
 use App\Models\RestitutionPlan;
 use App\Services\SharedSubjectGroups;
 use App\Services\SubjectFileStorage;
+use App\Support\UploadLimit;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -117,42 +120,78 @@ class ProjectSubjectController extends Controller
     public function storeGroup(Request $request, Project $project): RedirectResponse
     {
         $this->ensureOwner($request, $project);
-        $this->ensurePerGroup($project);
 
-        $validated = $request->validate([
-            'name' => [
-                'required',
-                'string',
-                'max:255',
-                Rule::unique('groups', 'name')->where(
-                    fn ($query) => $query->where('project_id', $project->id),
-                ),
-            ],
-        ], [
-            'name.required' => __('Indiquez le nom du groupe.'),
-            'name.unique' => __('Un groupe porte déjà ce nom sur ce projet.'),
-        ]);
+        $perGroup = $project->subjectMode() === SubjectMode::PerGroup;
+        $validator = Validator::make(
+            $request->all(),
+            $this->newGroupRules($project, $perGroup),
+            $this->newGroupMessages(),
+        );
 
-        DB::transaction(function () use ($request, $project, $validated) {
-            $group = Group::create([
-                'project_id' => $project->id,
-                'created_by' => $request->user()->id,
-                'name' => $validated['name'],
-            ]);
+        if ($validator->fails()) {
+            return $this->rejectNewGroup($project, $validator->errors()->toArray());
+        }
 
-            $group->submission()->create([
-                'status' => SubmissionStatus::Pending,
-            ]);
-        });
+        $validated = $validator->validated();
+        $existing = null;
+        $upload = null;
 
-        return back()->with('success', __('Groupe créé.'));
+        if ($perGroup) {
+            try {
+                [$existing, $upload] = $this->resolveNewGroupSubject($request, $project, $validated);
+            } catch (ValidationException $exception) {
+                return $this->rejectNewGroup($project, $exception->errors());
+            }
+        }
+
+        $storedPath = null;
+
+        try {
+            $group = DB::transaction(function () use ($existing, $project, $request, $upload, &$storedPath, $validated) {
+                $subjectPath = null;
+                $subjectName = null;
+
+                if ($existing instanceof Group) {
+                    $subjectPath = $existing->subject_file_path;
+                    $subjectName = $existing->subject_original_name;
+                } elseif ($upload instanceof UploadedFile) {
+                    $stored = $this->files->store($upload, 'subjects/projects/'.$project->id);
+                    $storedPath = $stored['path'];
+                    $subjectPath = $stored['path'];
+                    $subjectName = $stored['original_name'];
+                }
+
+                $group = Group::create([
+                    'project_id' => $project->id,
+                    'created_by' => $request->user()->id,
+                    'name' => $validated['name'],
+                    'subject_file_path' => $subjectPath,
+                    'subject_original_name' => $subjectName,
+                ]);
+
+                $group->submission()->create([
+                    'status' => SubmissionStatus::Pending,
+                ]);
+
+                return $group;
+            });
+        } catch (Throwable $exception) {
+            $this->files->delete($storedPath);
+
+            throw $exception;
+        }
+
+        return back()->with(
+            'success',
+            __('Groupe créé. Code : :code', ['code' => $group->invite_code]),
+        );
     }
 
     public function destroyGroup(Request $request, Project $project, Group $group): RedirectResponse
     {
         $this->ensureOwner($request, $project);
-        $this->ensurePerGroup($project);
         $this->ensureGroup($project, $group);
+        $this->ensureProfessorMayRemoveGroup($request, $project, $group);
         $this->confirm($request, __('Confirmez la suppression du groupe.'));
         $this->ensureRestitutionUnlocked($project, [$group], 'confirm');
 
@@ -290,6 +329,109 @@ class ProjectSubjectController extends Controller
         }
 
         abort(403, __('Les étudiants créent eux-mêmes les groupes de ce projet.'));
+    }
+
+    private function ensureProfessorMayRemoveGroup(Request $request, Project $project, Group $group): void
+    {
+        if ($project->subjectMode() === SubjectMode::PerGroup) {
+            return;
+        }
+
+        if ($group->created_by === $request->user()->id) {
+            return;
+        }
+
+        abort(403, __('Les étudiants créent eux-mêmes les groupes de ce projet.'));
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function newGroupRules(Project $project, bool $perGroup): array
+    {
+        $rules = [
+            'name' => [
+                'required',
+                'string',
+                'max:255',
+                Rule::unique('groups', 'name')->where(
+                    fn ($query) => $query->where('project_id', $project->id),
+                ),
+            ],
+        ];
+
+        if ($perGroup) {
+            $rules['subject'] = ['nullable', 'file', 'max:'.UploadLimit::kilobytes()];
+            $rules['existing_group_id'] = ['nullable', 'integer'];
+        }
+
+        return $rules;
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private function newGroupMessages(): array
+    {
+        return [
+            'name.required' => __('Indiquez le nom du groupe.'),
+            'name.unique' => __('Un groupe porte déjà ce nom sur ce projet.'),
+            ...$this->files->messages(),
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $validated
+     * @return array{0: ?Group, 1: ?UploadedFile}
+     */
+    private function resolveNewGroupSubject(Request $request, Project $project, array $validated): array
+    {
+        $upload = $request->file('subject');
+        $existingId = $validated['existing_group_id'] ?? null;
+        $hasExisting = $existingId !== null;
+
+        if ($upload instanceof UploadedFile && $hasExisting) {
+            throw ValidationException::withMessages([
+                'subject' => __('Indiquez un seul sujet : un nouveau fichier, ou un sujet déjà utilisé.'),
+            ]);
+        }
+
+        if (! $upload instanceof UploadedFile && ! $hasExisting) {
+            throw ValidationException::withMessages([
+                'subject' => __('Déposez un fichier ou choisissez un sujet déjà utilisé.'),
+            ]);
+        }
+
+        if (! $hasExisting) {
+            return [null, $upload];
+        }
+
+        $existing = Group::query()->find($existingId);
+
+        if (! $existing instanceof Group || $existing->project_id !== $project->id) {
+            throw ValidationException::withMessages([
+                'existing_group_id' => __('Choisissez un sujet de ce projet.'),
+            ]);
+        }
+
+        if (! filled($existing->subject_file_path)) {
+            throw ValidationException::withMessages([
+                'existing_group_id' => __("Ce groupe n'a pas de fichier de sujet."),
+            ]);
+        }
+
+        return [$existing, null];
+    }
+
+    /**
+     * @param  array<string, array<int, string>|string>  $errors
+     */
+    private function rejectNewGroup(Project $project, array $errors): RedirectResponse
+    {
+        return back()
+            ->withErrors($errors)
+            ->withInput()
+            ->with('add_group_project_id', $project->id);
     }
 
     /**

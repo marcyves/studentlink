@@ -841,6 +841,41 @@ function fieldError(errors, name) {
     return key ? errors[key] : '';
 }
 
+function subjectChoices(groups) {
+    const seen = new Map();
+
+    groups.forEach((group) => {
+        if (!group.subject?.available || !group.subject_share) {
+            return;
+        }
+
+        const existing = seen.get(group.subject_share);
+
+        if (existing) {
+            existing.count += 1;
+            return;
+        }
+
+        seen.set(group.subject_share, {
+            id: group.id,
+            name: group.subject.name || '',
+            groupName: group.name,
+            count: 1,
+        });
+    });
+
+    return [...seen.values()];
+}
+
+function subjectChoiceLabel(t, choice, ambiguous) {
+    const base =
+        choice.count > 1
+            ? `${choice.name} · ${t(':count groupes', { count: choice.count })}`
+            : choice.name;
+
+    return ambiguous ? `${base} · ${choice.groupName}` : base;
+}
+
 function subjectCohorts(groups) {
     const cohorts = [];
     const seen = new Map();
@@ -1077,6 +1112,157 @@ function AddSharedSubjectsForm({ project, idSuffix = '', onDone }) {
     );
 }
 
+function AddProjectGroupForm({ project, onClose }) {
+    const t = useT();
+    const { maxUploadMegabytes } = usePage().props;
+    const perGroup = project.subject_mode === 'per_group';
+    const choices = perGroup ? subjectChoices(project.groups) : [];
+    const { data, setData, post, processing, errors, reset, transform } = useForm({
+        name: '',
+        subject: null,
+        existing_group_id: choices[0] ? String(choices[0].id) : '',
+        subject_source: 'upload',
+    });
+    const [inputKey, setInputKey] = useState(0);
+    const chooseExisting = perGroup && data.subject_source === 'existing' && choices.length > 0;
+    const nameCounts = choices.reduce((counts, choice) => {
+        counts.set(choice.name, (counts.get(choice.name) ?? 0) + 1);
+        return counts;
+    }, new Map());
+
+    const submit = (e) => {
+        e.preventDefault();
+        transform((payload) => {
+            if (!perGroup) {
+                return { name: payload.name };
+            }
+
+            if (payload.subject_source === 'existing') {
+                return {
+                    name: payload.name,
+                    existing_group_id: payload.existing_group_id,
+                };
+            }
+
+            return {
+                name: payload.name,
+                subject: payload.subject,
+            };
+        });
+        post(route('professor.projects.groups.store', project.id), {
+            preserveScroll: true,
+            preserveState: true,
+            forceFormData: true,
+            onSuccess: () => {
+                reset();
+                setInputKey((key) => key + 1);
+                onClose();
+            },
+        });
+    };
+
+    return (
+        <form onSubmit={submit} className="space-y-3">
+            <div className="flex items-center justify-between gap-3">
+                <h4 className="text-sm font-semibold text-on-surface">{t('Nouveau groupe')}</h4>
+                <button type="button" onClick={onClose} className="text-sm text-on-surface/60">
+                    {t('Annuler')}
+                </button>
+            </div>
+            <p className="text-xs text-on-surface/60">
+                {perGroup
+                    ? choices.length > 0
+                        ? t(
+                              'Déposez un nouveau fichier ou choisissez un sujet déjà utilisé. Un seul groupe est ajouté. Les groupes déjà créés restent.',
+                          )
+                        : t(
+                              'Déposez le fichier de sujet de ce groupe. Un seul groupe est ajouté. Les groupes déjà créés restent.',
+                          )
+                    : t(
+                          'Ce groupe partage le fichier du projet. Les groupes déjà créés restent.',
+                      )}
+            </p>
+            <div>
+                <InputLabel htmlFor={`add-group-name-${project.id}`} value={t('Nom du groupe')} />
+                <TextInput
+                    id={`add-group-name-${project.id}`}
+                    value={data.name}
+                    onChange={(e) => setData('name', e.target.value)}
+                    className="mt-1 block w-full"
+                    required
+                />
+                <InputError message={errors.name} className="mt-2" />
+            </div>
+            {perGroup && choices.length > 0 && (
+                <fieldset>
+                    <legend className="text-sm font-medium text-on-surface">{t('Sujet du groupe')}</legend>
+                    <div className="mt-2 space-y-2">
+                        {[
+                            { value: 'upload', label: t('Nouveau fichier') },
+                            { value: 'existing', label: t('Sujet déjà utilisé') },
+                        ].map((source) => (
+                            <label
+                                key={source.value}
+                                className="flex cursor-pointer gap-2 rounded-studentlink border border-line p-3"
+                            >
+                                <input
+                                    type="radio"
+                                    name={`add-group-source-${project.id}`}
+                                    value={source.value}
+                                    checked={data.subject_source === source.value}
+                                    onChange={() => setData('subject_source', source.value)}
+                                    className="mt-1 border-line text-primary-container focus:ring-cyan"
+                                />
+                                <span className="text-sm font-medium text-on-surface">{source.label}</span>
+                            </label>
+                        ))}
+                    </div>
+                </fieldset>
+            )}
+            {perGroup && !chooseExisting && (
+                <div>
+                    <InputLabel htmlFor={`add-group-subject-${project.id}`} value={t('Fichier du sujet')} />
+                    <input
+                        key={inputKey}
+                        id={`add-group-subject-${project.id}`}
+                        type="file"
+                        onChange={(e) => setData('subject', e.target.files?.[0] ?? null)}
+                        className={fileFieldClass()}
+                        required
+                    />
+                    <p className="mt-1 text-xs text-on-surface/60">
+                        {t('Taille maximale : :limit Mo.', { limit: maxUploadMegabytes })}
+                    </p>
+                    <InputError message={errors.subject} className="mt-2" />
+                </div>
+            )}
+            {chooseExisting && (
+                <div>
+                    <InputLabel
+                        htmlFor={`add-group-existing-${project.id}`}
+                        value={t('Sujet déjà utilisé')}
+                    />
+                    <select
+                        id={`add-group-existing-${project.id}`}
+                        value={data.existing_group_id}
+                        onChange={(e) => setData('existing_group_id', e.target.value)}
+                        className="mt-1 block w-full rounded-studentlink border-line shadow-sm focus:border-cyan focus:ring-cyan"
+                        required
+                    >
+                        {choices.map((choice) => (
+                            <option key={choice.id} value={choice.id}>
+                                {subjectChoiceLabel(t, choice, (nameCounts.get(choice.name) ?? 0) > 1)}
+                            </option>
+                        ))}
+                    </select>
+                    <InputError message={errors.existing_group_id || errors.subject} className="mt-2" />
+                </div>
+            )}
+            <PrimaryButton disabled={processing}>{t('Créer le groupe')}</PrimaryButton>
+        </form>
+    );
+}
+
 function GroupSubjectForm({ project, group, cohortSize = 1 }) {
     const t = useT();
     const { maxUploadMegabytes } = usePage().props;
@@ -1204,18 +1390,22 @@ function DeleteProfessorGroupControl({ project, group, sharesSubjectWith = 0 }) 
                 <div className="p-6">
                     <h2 className="text-lg font-medium text-on-surface">{t('Êtes-vous sûr ?')}</h2>
                     <p className="mt-2 text-sm text-on-surface/70">
-                        {sharesSubjectWith > 1
+                        {project.subject_mode !== 'per_group'
                             ? t(
-                                  'Ce groupe sera effacé. Le sujet reste pour les :count autres groupes qui le partagent. Les étudiants restent inscrits au cours.',
-                                  { count: sharesSubjectWith },
+                                  'Ce groupe sera effacé. Le fichier du projet reste. Les étudiants restent inscrits au cours.',
                               )
-                            : sharesSubjectWith === 1
+                            : sharesSubjectWith > 1
                               ? t(
-                                    "Ce groupe sera effacé. Le sujet reste pour l'autre groupe qui le partage. Les étudiants restent inscrits au cours.",
+                                    'Ce groupe sera effacé. Le sujet reste pour les :count autres groupes qui le partagent. Les étudiants restent inscrits au cours.',
+                                    { count: sharesSubjectWith },
                                 )
-                              : t(
-                                    'Ce groupe et son sujet seront effacés. Les étudiants restent inscrits au cours.',
-                                )}
+                              : sharesSubjectWith === 1
+                                ? t(
+                                      "Ce groupe sera effacé. Le sujet reste pour l'autre groupe qui le partage. Les étudiants restent inscrits au cours.",
+                                  )
+                                : t(
+                                      'Ce groupe et son sujet seront effacés. Les étudiants restent inscrits au cours.',
+                                  )}
                     </p>
                     <InputError message={errors.confirm} className="mt-2" />
                     <div className="mt-6 flex justify-end gap-3">
@@ -1317,8 +1507,9 @@ function GroupDeliverableLink({ deliverable }) {
 
 function ProfessorGroupRow({ project, group, sharesSubjectWith = 0 }) {
     const t = useT();
-    const { errors } = usePage().props;
+    const { errors, auth } = usePage().props;
     const perGroup = project.subject_mode === 'per_group';
+    const ownedByProfessor = group.created_by === auth.user.id;
     const [editing, setEditing] = useState(
         () => perGroup && subjectUploadFailed(errors ?? {}) && project.groups[0]?.id === group.id,
     );
@@ -1335,7 +1526,7 @@ function ProfessorGroupRow({ project, group, sharesSubjectWith = 0 }) {
                     </p>
                     <GroupMemberList group={group} />
                     <GroupDeliverableLink deliverable={group.deliverable} />
-                    {perGroup && (
+                    {(perGroup || ownedByProfessor) && (
                         <p className="text-on-surface/60">
                             {t('Code : :code', { code: group.invite_code })}
                         </p>
@@ -1358,7 +1549,7 @@ function ProfessorGroupRow({ project, group, sharesSubjectWith = 0 }) {
                             onClick={() => setEditing(true)}
                         />
                     )}
-                    {perGroup && (
+                    {(perGroup || ownedByProfessor) && (
                         <DeleteProfessorGroupControl
                             project={project}
                             group={group}
@@ -1451,9 +1642,12 @@ export default function Dashboard({ courses, deliverableTypes }) {
 
 function ProfessorCourse({ course, deliverableTypes }) {
     const t = useT();
-    const { errors } = usePage().props;
+    const { errors, flash } = usePage().props;
     const [creatingProject, setCreatingProject] = useState(
         () => course.projects.length === 0 || createProjectHasErrors(errors),
+    );
+    const [addingGroupId, setAddingGroupId] = useState(
+        () => flash?.add_group_project_id ?? null,
     );
 
     return (
@@ -1554,6 +1748,13 @@ function ProfessorCourse({ course, deliverableTypes }) {
                                             deliverableTypes={deliverableTypes}
                                         />
                                         <DeleteProjectControl project={project} />
+                                        {addingGroupId !== project.id && (
+                                            <IconAction
+                                                label={t('Nouveau groupe')}
+                                                icon="add"
+                                                onClick={() => setAddingGroupId(project.id)}
+                                            />
+                                        )}
                                     </div>
                                 </div>
                                 {project.subject_mode === 'per_group' && (
@@ -1592,6 +1793,15 @@ function ProfessorCourse({ course, deliverableTypes }) {
                                     {t('Export CSV')}
                                 </a>
                             </div>
+
+                            {addingGroupId === project.id && (
+                                <div className="border-b border-line px-4 py-3">
+                                    <AddProjectGroupForm
+                                        project={project}
+                                        onClose={() => setAddingGroupId(null)}
+                                    />
+                                </div>
+                            )}
 
                             {project.subject_mode !== 'per_group' && (
                                 <ProjectSubjectPanel project={project} />
