@@ -16,6 +16,6 @@ return [
     /*
     | Shown in the app footer as 1.<pull request>.
     */
-    'version' => '1.0',
+    'version' => '1.48',
 
 ];
