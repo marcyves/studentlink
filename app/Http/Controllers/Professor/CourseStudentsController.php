@@ -9,6 +9,7 @@ use App\Models\CourseMessage;
 use App\Models\Group;
 use App\Models\GroupMessage;
 use App\Models\User;
+use App\Support\CourseStudentScoring;
 use App\Support\FrenchSort;
 use Illuminate\Broadcasting\BroadcastException;
 use Illuminate\Http\RedirectResponse;
@@ -21,7 +22,10 @@ use Inertia\Response;
 
 class CourseStudentsController extends Controller
 {
-    public function __construct(private FrenchSort $names) {}
+    public function __construct(
+        private FrenchSort $names,
+        private CourseStudentScoring $scoring,
+    ) {}
 
     public function show(Request $request, Course $course): Response
     {
@@ -190,7 +194,7 @@ class CourseStudentsController extends Controller
      * @return array{
      *     coverage: array{total: int, missing_count: int, everyone_grouped: bool, missing: list<array{id: int, name: string}>},
      *     groups: list<array{id: int, name: string, project: string}>,
-     *     students: list<array{id: int, name: string, email: string, grouped: bool, deletable: bool, groups: list<array{id: int, name: string, project: string}>}>,
+     *     students: list<array{id: int, name: string, email: string, grouped: bool, deletable: bool, groups: list<array{id: int, name: string, project: string}>, scoring: array{intra: array{state: string, role: null}, round1: array{state: string, role: ?string}, round2: array{state: string, role: ?string}}>},
      *     sections: list<array{key: string, group_id: int|null, name: string|null, project: string|null, ungrouped: bool, student_ids: list<int>}>
      * }
      */
@@ -224,9 +228,10 @@ class CourseStudentsController extends Controller
         unset($memberGroups);
 
         $blocked = $this->studentsBlockedFromDeletion($course->students->pluck('id'));
+        $statuses = $this->scoring->forCourse($course);
 
         $students = $course->students
-            ->map(function (User $student) use ($memberships, $blocked): array {
+            ->map(function (User $student) use ($memberships, $blocked, $statuses): array {
                 $studentGroups = $memberships[$student->id] ?? [];
 
                 return [
@@ -236,6 +241,7 @@ class CourseStudentsController extends Controller
                     'grouped' => $studentGroups !== [],
                     'deletable' => $student->isStudent() && ! isset($blocked[$student->id]),
                     'groups' => array_values($studentGroups),
+                    'scoring' => $statuses[$student->id],
                 ];
             })
             ->all();

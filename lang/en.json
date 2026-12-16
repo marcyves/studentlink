@@ -621,5 +621,18 @@
     "Le compte de :name a été effacé.": ":name's account has been deleted.",
     "Confirmez la suppression du compte.": "Confirm the account deletion.",
     "Cet étudiant a un groupe. Son compte ne peut pas être effacé depuis cette liste.": "This student belongs to a group. Their account cannot be deleted from this list.",
-    "Compte non effaçable : cet étudiant a un groupe.": "Account cannot be deleted: this student has a group."
+    "Compte non effaçable : cet étudiant a un groupe.": "Account cannot be deleted: this student has a group.",
+    "Collègues (intra)": "Teammates (within the group)",
+    "Noté": "Scored",
+    "Pas noté": "Not scored",
+    "Noté · :role": "Scored · :role",
+    "Pas noté · :role": "Not scored · :role",
+    "Pas de groupe": "No group",
+    "Pas de collègue": "No teammate",
+    "Pas de manche": "No round",
+    "Pas dans ce rôle": "Not in this role",
+    "consultant": "consultant",
+    "direction": "direction",
+    "consultant et direction": "consultant and direction",
+    "Actions": "Actions"
 }
