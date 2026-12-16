@@ -623,6 +623,253 @@ class RestitutionTest extends TestCase
         $this->assertStringContainsString('Manche 1 · Orvella 1', $csv);
     }
 
+    public function test_from_round_two_a_team_that_already_presented_cannot_present_again_unless_authorized(): void
+    {
+        [$professor, $project, , , $talvence, $orvella, $talvenceAgain, $alverne] = $this->scene();
+        $blocked = 'À partir de la 2e manche, une équipe qui a déjà présenté n\'est plus disponible comme équipe consultante, sauf autorisation.';
+
+        $this->actingAs($professor)
+            ->get(route('professor.restitutions.edit', $project))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page->where('allow_repeat_presenters', false));
+
+        $repeat = [
+            'rounds' => [
+                ['pairs' => [[
+                    'consultant_group_id' => $talvence->id,
+                    'direction_group_id' => $orvella->id,
+                ]]],
+                ['pairs' => [[
+                    'consultant_group_id' => $talvence->id,
+                    'direction_group_id' => $alverne->id,
+                ]]],
+            ],
+            'allow_repeat_presenters' => false,
+            'consultant_criteria' => [['id' => null, 'label' => 'Diagnostic']],
+            'direction_criteria' => [['id' => null, 'label' => 'Rôle']],
+        ];
+
+        $this->actingAs($professor)
+            ->put(route('professor.restitutions.update', $project), $repeat)
+            ->assertSessionHasErrors(['rounds' => $blocked]);
+        $this->assertDatabaseMissing('restitution_plans', ['project_id' => $project->id]);
+
+        $this->actingAs($professor)
+            ->put(route('professor.restitutions.update', $project), $this->payload($talvence, $orvella, [[
+                'pairs' => [[
+                    'consultant_group_id' => $orvella->id,
+                    'direction_group_id' => $alverne->id,
+                ]],
+            ]]))
+            ->assertRedirect(route('professor.restitutions.edit', $project));
+
+        $this->actingAs($professor)
+            ->get(route('professor.restitutions.edit', $project))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page->where('allow_repeat_presenters', false));
+
+        $this->actingAs($professor)
+            ->put(route('professor.restitutions.update', $project), [
+                'rounds' => [
+                    ['pairs' => [[
+                        'consultant_group_id' => $talvence->id,
+                        'direction_group_id' => $orvella->id,
+                    ]]],
+                    ['pairs' => [[
+                        'consultant_group_id' => $alverne->id,
+                        'direction_group_id' => $talvence->id,
+                    ]]],
+                ],
+                'consultant_criteria' => [['id' => null, 'label' => 'Diagnostic']],
+                'direction_criteria' => [['id' => null, 'label' => 'Rôle']],
+            ])
+            ->assertRedirect(route('professor.restitutions.edit', $project));
+
+        $plan = RestitutionPlan::query()->where('project_id', $project->id)->firstOrFail();
+        $kept = $this->pairRows($plan);
+
+        $this->actingAs($professor)
+            ->put(route('professor.restitutions.update', $project), [
+                'rounds' => [
+                    ['pairs' => [[
+                        'consultant_group_id' => $talvence->id,
+                        'direction_group_id' => $orvella->id,
+                    ]]],
+                    ['pairs' => [[
+                        'consultant_group_id' => $alverne->id,
+                        'direction_group_id' => $talvenceAgain->id,
+                    ]]],
+                    ['pairs' => [[
+                        'consultant_group_id' => $alverne->id,
+                        'direction_group_id' => $orvella->id,
+                    ]]],
+                ],
+                'consultant_criteria' => [['id' => null, 'label' => 'Diagnostic']],
+                'direction_criteria' => [['id' => null, 'label' => 'Rôle']],
+            ])
+            ->assertSessionHasErrors(['rounds' => $blocked]);
+
+        $plan->refresh();
+        $this->assertSame(RestitutionStatus::Draft, $plan->status);
+        $this->assertSame($kept, $this->pairRows($plan));
+
+        $this->actingAs($professor)
+            ->put(route('professor.restitutions.update', $project), [
+                'rounds' => [
+                    ['pairs' => [[
+                        'consultant_group_id' => $talvence->id,
+                        'direction_group_id' => $orvella->id,
+                    ]]],
+                    ['pairs' => [[
+                        'consultant_group_id' => $alverne->id,
+                        'direction_group_id' => $talvence->id,
+                    ]]],
+                    ['pairs' => [[
+                        'consultant_group_id' => $orvella->id,
+                        'direction_group_id' => $alverne->id,
+                    ]]],
+                ],
+                'consultant_criteria' => [['id' => null, 'label' => 'Diagnostic']],
+                'direction_criteria' => [['id' => null, 'label' => 'Rôle']],
+            ])
+            ->assertRedirect(route('professor.restitutions.edit', $project));
+
+        $plan->refresh();
+        $this->assertSame($orvella->id, $plan->pairs()->where('round', 3)->firstOrFail()->consultant_group_id);
+
+        $repeat['allow_repeat_presenters'] = true;
+
+        $this->actingAs($professor)
+            ->put(route('professor.restitutions.update', $project), $repeat)
+            ->assertRedirect(route('professor.restitutions.edit', $project));
+
+        $plan->refresh();
+        $this->assertSame(RestitutionStatus::Draft, $plan->status);
+        $this->assertSame(
+            [1, 2],
+            $plan->pairs()->where('consultant_group_id', $talvence->id)->orderBy('round')->pluck('round')->all(),
+        );
+
+        $this->actingAs($professor)
+            ->get(route('professor.restitutions.edit', $project))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page->where('allow_repeat_presenters', true));
+
+        $saved = $this->pairRows($plan);
+        $repeat['allow_repeat_presenters'] = false;
+
+        $this->actingAs($professor)
+            ->post(route('professor.restitutions.launch', $project), $repeat)
+            ->assertSessionHasErrors(['rounds' => $blocked]);
+
+        $plan->refresh();
+        $this->assertSame(RestitutionStatus::Draft, $plan->status);
+        $this->assertNull($plan->launched_at);
+        $this->assertSame($saved, $this->pairRows($plan));
+
+        $repeat['allow_repeat_presenters'] = true;
+
+        $this->actingAs($professor)
+            ->post(route('professor.restitutions.launch', $project), $repeat)
+            ->assertRedirect(route('professor.restitutions.edit', $project));
+
+        $plan->refresh();
+        $this->assertSame(RestitutionStatus::Launched, $plan->status);
+        $this->assertNotNull($plan->launched_at);
+        $this->assertSame(
+            [1, 2],
+            $plan->livePairs()->where('consultant_group_id', $talvence->id)->orderBy('round')->pluck('round')->all(),
+        );
+    }
+
+    public function test_after_launch_a_repeat_presenter_still_needs_authorization(): void
+    {
+        [$professor, $project, , , $talvence, $orvella, , $alverne] = $this->scene();
+        $blocked = 'À partir de la 2e manche, une équipe qui a déjà présenté n\'est plus disponible comme équipe consultante, sauf autorisation.';
+
+        $this->actingAs($professor)
+            ->post(route('professor.restitutions.launch', $project), $this->payload($talvence, $orvella, [[
+                'pairs' => [[
+                    'consultant_group_id' => $orvella->id,
+                    'direction_group_id' => $alverne->id,
+                ]],
+            ]]))
+            ->assertRedirect(route('professor.restitutions.edit', $project));
+
+        $plan = RestitutionPlan::query()->where('project_id', $project->id)->firstOrFail();
+        $launchedAt = $plan->launched_at?->copy();
+        $kept = $this->pairRows($plan);
+        $criteria = $this->savedCriteria($project);
+
+        $repeat = [
+            ...$criteria,
+            'allow_repeat_presenters' => false,
+            'rounds' => [
+                ['pairs' => [[
+                    'consultant_group_id' => $talvence->id,
+                    'direction_group_id' => $orvella->id,
+                ]]],
+                ['pairs' => [[
+                    'consultant_group_id' => $talvence->id,
+                    'direction_group_id' => $alverne->id,
+                ]]],
+            ],
+        ];
+
+        $this->actingAs($professor)
+            ->put(route('professor.restitutions.update', $project), $repeat)
+            ->assertSessionHasErrors(['rounds' => $blocked]);
+
+        $plan->refresh();
+        $this->assertSame(RestitutionStatus::Launched, $plan->status);
+        $this->assertTrue($plan->launched_at?->eq($launchedAt));
+        $this->assertSame($kept, $this->pairRows($plan));
+
+        $repeat['allow_repeat_presenters'] = true;
+
+        $this->actingAs($professor)
+            ->put(route('professor.restitutions.update', $project), $repeat)
+            ->assertRedirect(route('professor.restitutions.edit', $project));
+
+        $plan->refresh();
+        $this->assertSame(RestitutionStatus::Launched, $plan->status);
+        $this->assertTrue($plan->launched_at?->eq($launchedAt));
+        $this->assertSame(
+            [1, 2],
+            $plan->livePairs()->where('consultant_group_id', $talvence->id)->orderBy('round')->pluck('round')->all(),
+        );
+
+        $this->actingAs($professor)
+            ->get(route('professor.restitutions.edit', $project))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('allow_repeat_presenters', true)
+                ->where('project.launched', true)
+            );
+
+        $this->actingAs($professor)
+            ->put(route('professor.restitutions.update', $project), [
+                ...$criteria,
+                'allow_repeat_presenters' => false,
+                'rounds' => [
+                    ['pairs' => [[
+                        'consultant_group_id' => $talvence->id,
+                        'direction_group_id' => $orvella->id,
+                    ]]],
+                    ['pairs' => [[
+                        'consultant_group_id' => $alverne->id,
+                        'direction_group_id' => $talvence->id,
+                    ]]],
+                ],
+            ])
+            ->assertRedirect(route('professor.restitutions.edit', $project));
+
+        $this->actingAs($professor)
+            ->get(route('professor.restitutions.edit', $project))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page->where('allow_repeat_presenters', false));
+    }
+
     public function test_restitution_pairing_strings_exist_in_every_locale(): void
     {
         foreach (['en', 'it', 'es'] as $locale) {
@@ -637,6 +884,11 @@ class RestitutionTest extends TestCase
                 'Les grilles A et B restent figées après le lancement.',
                 'Gardez au moins une paire : les étudiants voient déjà la restitution.',
                 'Cette paire ne fait plus partie de la restitution.',
+                'Autoriser une équipe ayant déjà présenté à présenter une deuxième fois',
+                'À partir de la 2e manche, une équipe déjà consultante n\'est plus proposée pour présenter. Une équipe qui n\'a joué que la direction peut encore être choisie.',
+                'Déjà présentée',
+                'Cette équipe a déjà présenté. Cochez l\'autorisation pour la sélectionner à nouveau, ou choisissez une autre équipe.',
+                'À partir de la 2e manche, une équipe qui a déjà présenté n\'est plus disponible comme équipe consultante, sauf autorisation.',
             ] as $key) {
                 $this->assertArrayHasKey($key, $translations, $locale);
                 $this->assertNotSame('', $translations[$key], $locale);
@@ -875,6 +1127,21 @@ class RestitutionTest extends TestCase
         $alverne = $this->group($project, $professor, 'Alverne 1', 'subjects/alverne.pdf', 'Alverne.pdf', [$alverneMember]);
 
         return [$professor, $project, $consultant, $direction, $talvence, $orvella, $talvenceAgain, $alverne, $partner, $intra];
+    }
+
+    /**
+     * @return list<array{id: int, round: int, active_round: int|null, consultant_group_id: int, direction_group_id: int, retired: bool}>
+     */
+    private function pairRows(RestitutionPlan $plan): array
+    {
+        return $plan->pairs()->get()->map(fn ($pair) => [
+            'id' => $pair->id,
+            'round' => $pair->round,
+            'active_round' => $pair->active_round,
+            'consultant_group_id' => $pair->consultant_group_id,
+            'direction_group_id' => $pair->direction_group_id,
+            'retired' => $pair->retired_at !== null,
+        ])->all();
     }
 
     /**
