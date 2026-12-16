@@ -13,6 +13,7 @@ class Rubric extends Model
         'project_id',
         'kind',
         'name',
+        'points_to_distribute',
         'is_active',
     ];
 
@@ -20,6 +21,7 @@ class Rubric extends Model
     {
         return [
             'kind' => RubricKind::class,
+            'points_to_distribute' => 'integer',
             'is_active' => 'boolean',
         ];
     }

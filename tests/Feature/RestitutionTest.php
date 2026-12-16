@@ -232,6 +232,8 @@ class RestitutionTest extends TestCase
         $this->assertSame(RubricKind::Consultant, $diagnostic->rubric->kind);
         $this->assertSame(4, $diagnostic->max_score);
 
+        $gridA->project->rubric()->update(['points_to_distribute' => 1]);
+
         $this->actingAs($direction)
             ->get(route('student.evaluations.show', $gridA))
             ->assertOk()
@@ -253,6 +255,8 @@ class RestitutionTest extends TestCase
             'rubric_criterion_id' => $diagnostic->id,
             'score' => 4,
         ]);
+
+        $gridA->project->rubric()->update(['points_to_distribute' => null]);
 
         $gridB = PeerEvaluation::query()
             ->where('reviewer_id', $consultant->id)

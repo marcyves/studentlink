@@ -6,6 +6,7 @@ use App\Enums\SubjectMode;
 use App\Http\Controllers\Controller;
 use App\Models\Project;
 use App\Models\Rubric;
+use App\Support\PeerScorePool;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -36,9 +37,11 @@ class RubricController extends Controller
             ],
             'restitutionActive' => $project->restitutionPlan !== null
                 && $project->subjectMode() === SubjectMode::PerGroup,
+            'pointsMax' => PeerScorePool::MAX,
             'rubric' => [
                 'id' => $rubric->id,
                 'name' => $rubric->name,
+                'points_to_distribute' => $rubric->points_to_distribute,
                 'criteria' => $rubric->criteria->map(fn ($c) => [
                     'id' => $c->id,
                     'label' => $c->label,
@@ -54,8 +57,13 @@ class RubricController extends Controller
     {
         $this->authorizeProject($project);
 
+        $range = __('Le nombre de points à distribuer doit être compris entre 1 et :max.', [
+            'max' => PeerScorePool::MAX,
+        ]);
+
         $validator = Validator::make($request->all(), [
             'name' => ['required', 'string', 'max:255'],
+            'points_to_distribute' => ['nullable', 'integer', 'min:1', 'max:'.PeerScorePool::MAX],
             'criteria' => ['required', 'array', 'min:1'],
             'criteria.*.id' => ['nullable', 'integer'],
             'criteria.*.label' => ['required', 'string', 'max:255'],
@@ -63,6 +71,9 @@ class RubricController extends Controller
             'criteria.*.max_score' => ['required', 'integer', 'min:1', 'max:10'],
         ], [
             'name.required' => __('Le nom de la grille est obligatoire.'),
+            'points_to_distribute.integer' => __('Le nombre de points à distribuer doit être un entier.'),
+            'points_to_distribute.min' => $range,
+            'points_to_distribute.max' => $range,
             'criteria.required' => __('Ajoutez au moins un critère.'),
             'criteria.min' => __('Ajoutez au moins un critère.'),
             'criteria.*.label.required' => __('Chaque critère doit avoir un libellé.'),
@@ -99,7 +110,10 @@ class RubricController extends Controller
                 'name' => $validated['name'],
             ]);
 
-            $rubric->update(['name' => $validated['name']]);
+            $rubric->update([
+                'name' => $validated['name'],
+                'points_to_distribute' => $validated['points_to_distribute'] ?? null,
+            ]);
             $this->syncCriteria($rubric, $validated['criteria']);
         });
 
