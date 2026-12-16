@@ -52,7 +52,17 @@ class HandleInertiaRequests extends Middleware
                 ? InterfaceLocale::options()
                 : [],
             'translations' => fn () => $this->translations(),
+            'copyright' => fn () => $this->copyright(),
         ];
+    }
+
+    private function copyright(): ?string
+    {
+        if (app()->getLocale() !== InterfaceLocale::French->value) {
+            return null;
+        }
+
+        return '© 2026 - Marc Augier version : '.config('studentlink.version');
     }
 
     /**

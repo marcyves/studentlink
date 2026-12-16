@@ -4,7 +4,7 @@ import { Link } from '@inertiajs/react';
 
 export default function GuestLayout({ children }) {
     return (
-        <div className="relative flex min-h-screen flex-col bg-surface">
+        <div className="relative flex flex-1 flex-col bg-surface">
             <header className="flex min-h-[66px] items-center justify-end border-b border-line bg-card px-4">
                 <ThemeToggle />
             </header>

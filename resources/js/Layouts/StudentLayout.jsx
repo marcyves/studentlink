@@ -2,7 +2,7 @@ import { BrandLockup } from '@/Components/StudentLinkBrand';
 import Icon from '@/Components/Icon';
 import UserMenu from '@/Components/UserMenu';
 import { useT } from '@/i18n';
-import { Link } from '@inertiajs/react';
+import { Link, usePage } from '@inertiajs/react';
 
 const navItems = [
     { name: 'dashboard', icon: 'dashboard', label: 'Accueil' },
@@ -14,8 +14,10 @@ const navItems = [
 
 export default function StudentLayout({ children, title }) {
     const t = useT();
+    const french = usePage().props.locale === 'fr';
+
     return (
-        <div className="min-h-screen bg-surface pb-24">
+        <div className={['flex flex-1 flex-col bg-surface', french ? null : 'pb-24'].filter(Boolean).join(' ')}>
             <header className="sticky top-0 z-30 border-b border-line bg-card">
                 <div className="mx-auto flex min-h-[66px] max-w-lg items-center justify-between gap-3 px-4 py-2">
                     <BrandLockup href={route('dashboard')} />
