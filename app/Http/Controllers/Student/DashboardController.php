@@ -18,6 +18,7 @@ use App\Services\GroupDeliverableService;
 use App\Services\SubjectFileStorage;
 use App\Support\DeliverablePresenter;
 use App\Support\HtmlDescription;
+use App\Support\IntraMembership;
 use App\Support\SameSubjectGroups;
 use App\Support\StudentCourseMessages;
 use Illuminate\Http\RedirectResponse;
@@ -388,9 +389,11 @@ class DashboardController extends Controller
         }
 
         $context = SameSubjectGroups::forReviewer($user->id, $pending->pluck('project_id'));
+        $groups = IntraMembership::groupsForProjects($pending->pluck('project_id'));
 
         return $pending
             ->reject(fn (PeerEvaluation $evaluation) => $context->blocks($evaluation))
+            ->reject(fn (PeerEvaluation $evaluation) => ! IntraMembership::current($evaluation, $groups))
             ->count();
     }
 

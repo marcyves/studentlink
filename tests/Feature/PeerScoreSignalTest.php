@@ -49,6 +49,29 @@ class PeerScoreSignalTest extends TestCase
         $this->assertSame(2, $signals[0]['targets']);
     }
 
+    public function test_intra_signal_drops_scores_from_a_reviewer_who_left_the_group(): void
+    {
+        [$project, $criterion, $alignedA, $alignedB, $outlier, $first, $second] = $this->intraProject();
+
+        $this->score($project, $alignedA, EvaluationType::Intra, $criterion, 8, $first);
+        $this->score($project, $alignedA, EvaluationType::Intra, $criterion, 5, $second);
+        $this->score($project, $alignedB, EvaluationType::Intra, $criterion, 8, $first);
+        $this->score($project, $alignedB, EvaluationType::Intra, $criterion, 5, $second);
+        $this->score($project, $outlier, EvaluationType::Intra, $criterion, 3, $first);
+        $this->score($project, $outlier, EvaluationType::Intra, $criterion, 2, $second);
+
+        $this->assertCount(1, PeerScoreSignal::forProjects([$project->id])[$project->id]);
+
+        Group::query()
+            ->where('project_id', $project->id)
+            ->where('name', 'Équipe')
+            ->firstOrFail()
+            ->members()
+            ->detach($outlier->id);
+
+        $this->assertSame([], PeerScoreSignal::forProjects([$project->id])[$project->id]);
+    }
+
     public function test_inter_reviewer_who_reverses_the_order_is_signalled(): void
     {
         [$project, $criterion, $alignedA, $alignedB, $outlier, $groups] = $this->interProject();
@@ -160,15 +183,27 @@ class PeerScoreSignalTest extends TestCase
             'sort_order' => 0,
         ]);
 
-        return [
-            $project,
-            $criterion,
-            User::factory()->create(['name' => 'Léa']),
-            User::factory()->create(['name' => 'Marc']),
-            User::factory()->create(['name' => 'Inès']),
-            User::factory()->create(['name' => 'Cible 1']),
-            User::factory()->create(['name' => 'Cible 2']),
-        ];
+        $lea = User::factory()->create(['name' => 'Léa']);
+        $marc = User::factory()->create(['name' => 'Marc']);
+        $ines = User::factory()->create(['name' => 'Inès']);
+        $first = User::factory()->create(['name' => 'Cible 1']);
+        $second = User::factory()->create(['name' => 'Cible 2']);
+
+        $team = Group::create([
+            'project_id' => $project->id,
+            'created_by' => $lea->id,
+            'name' => 'Équipe',
+            'invite_code' => 'EQUIPE',
+        ]);
+        $team->members()->attach($lea->id, ['is_leader' => true]);
+        $team->members()->attach([
+            $marc->id => ['is_leader' => false],
+            $ines->id => ['is_leader' => false],
+            $first->id => ['is_leader' => false],
+            $second->id => ['is_leader' => false],
+        ]);
+
+        return [$project, $criterion, $lea, $marc, $ines, $first, $second];
     }
 
     /**

@@ -11,6 +11,7 @@ use App\Models\RestitutionPlan;
 use App\Services\CourseActivityRecorder;
 use App\Services\PeerEvaluationSyncService;
 use App\Support\DeliverablePresenter;
+use App\Support\IntraMembership;
 use App\Support\PeerScorePool;
 use App\Support\RestitutionGrids;
 use App\Support\SameSubjectGroups;
@@ -41,6 +42,8 @@ class PeerEvaluationController extends Controller
             ->whereIn('project_id', $projectIds)
             ->pluck('project_id');
 
+        $groups = IntraMembership::groupsForProjects($projectIds);
+
         $evaluations = PeerEvaluation::query()
             ->where('reviewer_id', $user->id)
             ->with([
@@ -55,6 +58,7 @@ class PeerEvaluationController extends Controller
             ->get()
             ->reject(fn (PeerEvaluation $evaluation) => $this->reviewsSelfOrOwnGroup($evaluation))
             ->reject(fn (PeerEvaluation $evaluation) => $context->blocks($evaluation))
+            ->reject(fn (PeerEvaluation $evaluation) => ! IntraMembership::current($evaluation, $groups))
             ->reject(fn (PeerEvaluation $evaluation) => $this->interClosedByRestitution($evaluation, $restitutionProjects))
             ->reject(fn (PeerEvaluation $evaluation) => ! $evaluation->staysInLivePairing())
             ->map(fn (PeerEvaluation $evaluation) => $this->formatEvaluation(
@@ -86,6 +90,7 @@ class PeerEvaluationController extends Controller
         $this->authorizeEvaluation($evaluation);
         $this->assertRestitutionPairIsLive($evaluation);
         $this->assertNotReviewingSelfOrOwnGroup($evaluation);
+        $this->assertCurrentTeammate($evaluation);
         $this->assertInterStillOpen($evaluation);
 
         $context = SameSubjectGroups::forReviewer(
@@ -122,6 +127,7 @@ class PeerEvaluationController extends Controller
         $this->authorizeEvaluation($evaluation);
         $this->assertRestitutionPairIsLive($evaluation);
         $this->assertNotReviewingSelfOrOwnGroup($evaluation);
+        $this->assertCurrentTeammate($evaluation);
         $this->assertInterStillOpen($evaluation);
 
         $context = SameSubjectGroups::forReviewer(
@@ -334,6 +340,15 @@ class PeerEvaluationController extends Controller
             : __('Vous ne pouvez pas évaluer votre propre groupe.'));
     }
 
+    private function assertCurrentTeammate(PeerEvaluation $evaluation): void
+    {
+        if (IntraMembership::counts($evaluation)) {
+            return;
+        }
+
+        abort(403, __('Vous ne pouvez plus noter ce coéquipier : vous n\'êtes plus dans le même groupe.'));
+    }
+
     private function assertNotReviewingSameSubject(PeerEvaluation $evaluation, SameSubjectGroups $context): void
     {
         if (! $context->blocks($evaluation)) {
@@ -401,6 +416,8 @@ class PeerEvaluationController extends Controller
             collect([$evaluation->project_id]),
         );
 
+        $groups = IntraMembership::groupsForProjects([(int) $evaluation->project_id]);
+
         return PeerEvaluation::query()
             ->where('reviewer_id', $evaluation->reviewer_id)
             ->where('project_id', $evaluation->project_id)
@@ -415,6 +432,7 @@ class PeerEvaluationController extends Controller
             ->get()
             ->reject(fn (PeerEvaluation $item) => $this->reviewsSelfOrOwnGroup($item))
             ->reject(fn (PeerEvaluation $item) => $context->blocks($item))
+            ->reject(fn (PeerEvaluation $item) => ! IntraMembership::current($item, $groups))
             ->sortBy(fn (PeerEvaluation $item) => mb_strtolower($this->targetLabel($item) ?? ''))
             ->values();
     }
