@@ -142,6 +142,7 @@ class PeerEvaluationController extends Controller
 
         $evaluation->loadMissing('project.rubrics.criteria');
         $criteria = $evaluation->project->rubricFor($evaluation->type)?->criteria ?? collect();
+        $pointsToDistribute = $this->pointsToDistribute($evaluation);
 
         if ($criteria->isEmpty()) {
             abort(422, __('Aucune grille de notation configurée pour ce projet.'));
@@ -165,7 +166,7 @@ class PeerEvaluationController extends Controller
 
         $validator = Validator::make($request->all(), $rules);
 
-        $validator->after(function ($validator) use ($pending, $set, $criteria): void {
+        $validator->after(function ($validator) use ($pending, $set, $criteria, $pointsToDistribute): void {
             if ($validator->errors()->isNotEmpty()) {
                 return;
             }
@@ -187,7 +188,11 @@ class PeerEvaluationController extends Controller
             $scores = $validator->getData()['scores'];
 
             foreach ($criteria as $criterion) {
-                $pool = PeerScorePool::size($set->count(), (int) $criterion->max_score);
+                $pool = PeerScorePool::size(
+                    $set->count(),
+                    (int) $criterion->max_score,
+                    $pointsToDistribute,
+                );
                 $sum = $completed->sum(function (PeerEvaluation $item) use ($criterion) {
                     return (int) ($item->scores->firstWhere('rubric_criterion_id', $criterion->id)?->score ?? 0);
                 });
@@ -488,13 +493,18 @@ class PeerEvaluationController extends Controller
             $set ??= collect([$evaluation]);
             $existingScores = $evaluation->scores->keyBy('rubric_criterion_id');
             $targetCount = $set->count();
+            $pointsToDistribute = $this->pointsToDistribute($evaluation);
 
             $data['criteria'] = $criteria->map(fn ($criterion) => [
                 'id' => $criterion->id,
                 'label' => $criterion->label,
                 'weight' => $criterion->weight,
                 'max_score' => $criterion->max_score,
-                'pool' => PeerScorePool::size($targetCount, (int) $criterion->max_score),
+                'pool' => PeerScorePool::size(
+                    $targetCount,
+                    (int) $criterion->max_score,
+                    $pointsToDistribute,
+                ),
                 'score' => $existingScores->get($criterion->id)?->score ?? 0,
             ])->values();
 
@@ -533,6 +543,17 @@ class PeerEvaluationController extends Controller
         }
 
         return $data;
+    }
+
+    private function pointsToDistribute(PeerEvaluation $evaluation): ?int
+    {
+        if ($evaluation->type->isRestitution()) {
+            return null;
+        }
+
+        $points = $evaluation->project->rubricFor($evaluation->type)?->points_to_distribute;
+
+        return $points === null ? null : (int) $points;
     }
 
     private function targetLabel(PeerEvaluation $evaluation): ?string

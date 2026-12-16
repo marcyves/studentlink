@@ -5,10 +5,11 @@ import ProfessorLayout from '@/Layouts/ProfessorLayout';
 import { useT } from '@/i18n';
 import { Head, Link, useForm } from '@inertiajs/react';
 
-export default function Edit({ project, rubric, restitutionActive = false }) {
+export default function Edit({ project, rubric, restitutionActive = false, pointsMax = 1000 }) {
     const t = useT();
     const { data, setData, put, processing, errors } = useForm({
         name: rubric.name,
+        points_to_distribute: rubric.points_to_distribute ?? '',
         criteria: rubric.criteria.length
             ? rubric.criteria
             : [{ label: '', weight: 100, max_score: 5 }],
@@ -39,6 +40,15 @@ export default function Edit({ project, rubric, restitutionActive = false }) {
         0,
     );
     const weightsAreValid = totalWeight === 100;
+    const pointsText = String(data.points_to_distribute ?? '').trim();
+    const pointsNumber = Number(pointsText);
+    const pointsAreFixed = pointsText !== ''
+        && Number.isInteger(pointsNumber)
+        && pointsNumber >= 1
+        && pointsNumber <= pointsMax;
+    const pointsError = Array.isArray(errors.points_to_distribute)
+        ? errors.points_to_distribute[0]
+        : errors.points_to_distribute;
     const criteriaError = Array.isArray(errors.criteria)
         ? errors.criteria[0]
         : errors.criteria;
@@ -87,6 +97,40 @@ export default function Edit({ project, rubric, restitutionActive = false }) {
                         onChange={(e) => setData('name', e.target.value)}
                         className="mt-1 w-full"
                     />
+                </div>
+
+                <div>
+                    <label htmlFor="points-to-distribute" className="block text-sm font-medium text-on-surface">
+                        {t('Points à distribuer')}
+                    </label>
+                    <TextInput
+                        id="points-to-distribute"
+                        type="number"
+                        step="1"
+                        inputMode="numeric"
+                        value={data.points_to_distribute}
+                        onChange={(e) => setData('points_to_distribute', e.target.value)}
+                        className="mt-1 w-40"
+                        aria-describedby="points-to-distribute-help"
+                    />
+                    <p
+                        id="points-to-distribute-help"
+                        className="mt-3 text-sm text-on-surface/70"
+                    >
+                        {t('Vide : pour chaque critère, le budget vaut le nombre de cibles × la moitié de la note maximale, au minimum 1. Quatre cibles et une note maximale de 10 donnent 20 points.')}
+                        {' '}
+                        {restitutionActive
+                            ? t('Un nombre fixe ce budget pour chaque critère entre coéquipiers. Il ne change pas avec la taille du groupe. Chaque note reste comprise entre 0 et la note maximale. Les grilles A et B restent une échelle de 1 à 4.')
+                            : t('Un nombre fixe ce budget pour chaque critère, entre coéquipiers et entre groupes. Il ne change pas avec le nombre de personnes ou de groupes notés. Chaque note reste comprise entre 0 et la note maximale.')}
+                    </p>
+                    {pointsAreFixed && (
+                        <p className="mt-2 text-sm font-semibold text-tertiary">
+                            {t('Chaque critère : :count points à répartir.', { count: pointsNumber })}
+                        </p>
+                    )}
+                    {pointsError && (
+                        <p className="mt-2 text-sm text-red-600">{pointsError}</p>
+                    )}
                 </div>
 
                 <div className="space-y-4">

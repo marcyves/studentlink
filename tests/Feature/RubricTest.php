@@ -11,11 +11,19 @@ use App\Models\Rubric;
 use App\Models\RubricCriterion;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
 
 class RubricTest extends TestCase
 {
     use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->withoutVite();
+    }
 
     public function test_rubric_is_rejected_when_weights_do_not_sum_to_100(): void
     {
@@ -163,6 +171,75 @@ class RubricTest extends TestCase
         $this->assertSame(1, RubricCriterion::query()->count());
     }
 
+    public function test_professor_can_set_and_clear_points_to_distribute(): void
+    {
+        [$professor, $project, $quality, $collaboration] = $this->rubricWithScores();
+
+        $this->actingAs($professor)
+            ->get(route('professor.rubrics.edit', $project))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Professor/Rubrics/Edit')
+                ->where('rubric.points_to_distribute', null)
+                ->where('pointsMax', 1000));
+
+        $this->actingAs($professor)
+            ->put(route('professor.rubrics.update', $project), $this->grid($quality, $collaboration, 12))
+            ->assertRedirect(route('dashboard', absolute: false))
+            ->assertSessionHas('success', 'Grille enregistrée.');
+
+        $this->assertSame(12, $quality->rubric->fresh()->points_to_distribute);
+        $this->assertDatabaseHas('peer_evaluation_scores', [
+            'rubric_criterion_id' => $quality->id,
+            'score' => 8,
+        ]);
+        $this->assertDatabaseHas('peer_evaluation_scores', [
+            'rubric_criterion_id' => $collaboration->id,
+            'score' => 4,
+        ]);
+
+        $this->actingAs($professor)
+            ->get(route('professor.rubrics.edit', $project))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('rubric.points_to_distribute', 12));
+
+        $this->actingAs($professor)
+            ->put(route('professor.rubrics.update', $project), $this->grid($quality, $collaboration, ''))
+            ->assertRedirect(route('dashboard', absolute: false));
+
+        $this->assertNull($quality->rubric->fresh()->points_to_distribute);
+    }
+
+    public function test_points_to_distribute_must_be_a_whole_number_from_1_to_1000(): void
+    {
+        [$professor, $project, $quality, $collaboration] = $this->rubricWithScores();
+
+        foreach ([0, 1001, -4, 2.5, 'douze'] as $points) {
+            $this->actingAs($professor)
+                ->from(route('professor.rubrics.edit', $project))
+                ->put(route('professor.rubrics.update', $project), $this->grid($quality, $collaboration, $points))
+                ->assertRedirect(route('professor.rubrics.edit', $project, absolute: false))
+                ->assertSessionHasErrors('points_to_distribute');
+        }
+
+        $this->assertNull($quality->rubric->fresh()->points_to_distribute);
+        $this->assertSame('Qualité', $quality->fresh()->label);
+        $this->assertSame(40, $quality->fresh()->weight);
+    }
+
+    public function test_another_professor_cannot_set_the_points(): void
+    {
+        [$professor, $project, $quality, $collaboration] = $this->rubricWithScores();
+
+        $this->actingAs(User::factory()->professor()->create())
+            ->put(route('professor.rubrics.update', $project), $this->grid($quality, $collaboration, 10))
+            ->assertForbidden();
+
+        $this->assertNull($quality->rubric->fresh()->points_to_distribute);
+        $this->assertSame('Grille', $project->rubric->fresh()->name);
+    }
+
     /**
      * @return array{0: User, 1: Project, 2: RubricCriterion, 3: RubricCriterion}
      */
@@ -222,5 +299,30 @@ class RubricTest extends TestCase
         ]);
 
         return [$professor, $project, $quality, $collaboration];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function grid(RubricCriterion $quality, RubricCriterion $collaboration, mixed $points): array
+    {
+        return [
+            'name' => 'Grille',
+            'points_to_distribute' => $points,
+            'criteria' => [
+                [
+                    'id' => $quality->id,
+                    'label' => 'Qualité',
+                    'weight' => 40,
+                    'max_score' => 10,
+                ],
+                [
+                    'id' => $collaboration->id,
+                    'label' => 'Collaboration',
+                    'weight' => 60,
+                    'max_score' => 5,
+                ],
+            ],
+        ];
     }
 }

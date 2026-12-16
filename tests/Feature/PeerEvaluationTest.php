@@ -623,6 +623,95 @@ class PeerEvaluationTest extends TestCase
         $this->assertStringNotContainsString('Talvence 3', $csv);
     }
 
+    public function test_professor_points_replace_the_formula_on_every_criterion(): void
+    {
+        [$reviewer, $criterion, $evaluations] = $this->intraSet(teammates: 4, maxScore: 10);
+        $criterion->rubric->update(['points_to_distribute' => 9]);
+        $criterion->rubric->criteria()->create([
+            'label' => 'Collaboration',
+            'weight' => 1,
+            'max_score' => 4,
+            'sort_order' => 1,
+        ]);
+
+        $this->actingAs($reviewer)
+            ->get(route('student.evaluations.show', $evaluations->first()))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('evaluation.mode', 'pool')
+                ->where('evaluation.criteria.0.pool', 9)
+                ->where('evaluation.criteria.0.max_score', 10)
+                ->where('evaluation.criteria.1.pool', 9)
+                ->where('evaluation.criteria.1.max_score', 4));
+
+        [$interReviewer, $interCriterion, $interEvaluations] = $this->interSet(otherGroups: 4, maxScore: 10);
+        $interCriterion->rubric->update(['points_to_distribute' => 9]);
+
+        $this->actingAs($interReviewer)
+            ->get(route('student.evaluations.show', $interEvaluations->first()))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('evaluation.type', 'inter')
+                ->where('evaluation.criteria.0.pool', 9)
+                ->where('evaluation.criteria.0.max_score', 10));
+    }
+
+    public function test_professor_budget_rejects_a_total_above_the_chosen_number(): void
+    {
+        [$reviewer, $criterion, $evaluations] = $this->intraSet(teammates: 4, maxScore: 10);
+        $criterion->rubric->update(['points_to_distribute' => 7]);
+
+        $this->actingAs($reviewer)
+            ->from(route('student.evaluations.show', $evaluations->first()))
+            ->put(route('student.evaluations.update', $evaluations->first()), [
+                'scores' => $this->allocation($evaluations, $criterion->id, [2, 2, 2, 2]),
+            ])
+            ->assertSessionHasErrors([
+                'scores' => 'Le total des points dépasse le budget de 7 pour « Qualité ».',
+            ]);
+
+        foreach ($evaluations as $evaluation) {
+            $this->assertSame(PeerEvaluationStatus::Pending, $evaluation->fresh()->status);
+        }
+
+        $this->actingAs($reviewer)
+            ->put(route('student.evaluations.update', $evaluations->first()), [
+                'scores' => $this->allocation($evaluations, $criterion->id, [3, 2, 2, 0]),
+            ])
+            ->assertRedirect(route('student.evaluations.index'));
+
+        $this->assertDatabaseHas('peer_evaluation_scores', [
+            'peer_evaluation_id' => $evaluations->first()->id,
+            'rubric_criterion_id' => $criterion->id,
+            'score' => 3,
+        ]);
+        $this->assertDatabaseHas('peer_evaluation_scores', [
+            'peer_evaluation_id' => $evaluations->last()->id,
+            'rubric_criterion_id' => $criterion->id,
+            'score' => 0,
+        ]);
+    }
+
+    public function test_clearing_professor_points_restores_the_formula(): void
+    {
+        [$reviewer, $criterion, $evaluations] = $this->intraSet(teammates: 4, maxScore: 10);
+        $criterion->rubric->update(['points_to_distribute' => 7]);
+
+        $this->actingAs($reviewer)
+            ->get(route('student.evaluations.show', $evaluations->first()))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('evaluation.criteria.0.pool', 7));
+
+        $criterion->rubric->update(['points_to_distribute' => null]);
+
+        $this->actingAs($reviewer)
+            ->get(route('student.evaluations.show', $evaluations->first()))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('evaluation.criteria.0.pool', 20));
+    }
+
     /**
      * @return array{0: User, 1: RubricCriterion, 2: array<string, Group>}
      */
