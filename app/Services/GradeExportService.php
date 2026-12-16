@@ -53,6 +53,7 @@ class GradeExportService
                 ->orderBy('id')
                 ->get()
                 ->reject(fn (PeerEvaluation $evaluation) => $this->sameSubjectReview($project, $evaluation))
+                ->reject(fn (PeerEvaluation $evaluation) => ! $evaluation->staysInLivePairing())
                 ->values();
 
             foreach ($evaluations as $evaluation) {

@@ -14,6 +14,7 @@ use App\Models\RestitutionPlan;
 use App\Models\User;
 use App\Support\RestitutionGrids;
 use App\Support\SameSubjectGroups;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -35,9 +36,21 @@ class RestitutionService
                 ->first();
 
             if ($plan?->isLaunched()) {
-                throw ValidationException::withMessages([
-                    'launch' => __('La restitution est déjà lancée.'),
-                ]);
+                if ($launch) {
+                    throw ValidationException::withMessages([
+                        'launch' => __('La restitution est déjà lancée.'),
+                    ]);
+                }
+
+                $this->assertCriteria($consultantCriteria, 'consultant_criteria', __('Ajoutez au moins un critère à la grille A.'));
+                $this->assertCriteria($directionCriteria, 'direction_criteria', __('Ajoutez au moins un critère à la grille B.'));
+                $this->assertGridsFrozen($project, $consultantCriteria, $directionCriteria);
+                $pairs = $this->assertPairs($project, $rounds, launch: false, requirePair: true);
+                $this->reconcileLaunchedPairs($plan, $pairs);
+                $project->unsetRelation('restitutionPlan');
+                app(PeerEvaluationSyncService::class)->syncForProject($project);
+
+                return $plan->refresh();
             }
 
             $this->assertCriteria($consultantCriteria, 'consultant_criteria', __('Ajoutez au moins un critère à la grille A.'));
@@ -52,7 +65,10 @@ class RestitutionService
             $plan->pairs()->delete();
 
             foreach ($pairs as $pair) {
-                $plan->pairs()->create($pair);
+                $plan->pairs()->create([
+                    ...$pair,
+                    'active_round' => $pair['round'],
+                ]);
             }
 
             $this->syncScale(
@@ -94,7 +110,7 @@ class RestitutionService
     {
         $pair->loadMissing(['plan', 'directionGroup', 'consultantGroup']);
 
-        if (! $pair->plan?->isLaunched()) {
+        if (! $pair->plan?->isLaunched() || ! $pair->isLive()) {
             abort(403);
         }
 
@@ -220,12 +236,14 @@ class RestitutionService
      * @param  list<array{pairs: list<array{consultant_group_id: mixed, direction_group_id: mixed}>}>  $rounds
      * @return list<array{round: int, consultant_group_id: int, direction_group_id: int}>
      */
-    private function assertPairs(Project $project, array $rounds, bool $launch): array
+    private function assertPairs(Project $project, array $rounds, bool $launch, bool $requirePair = false): array
     {
         if ($rounds === []) {
-            if ($launch) {
+            if ($launch || $requirePair) {
                 throw ValidationException::withMessages([
-                    'rounds' => __('Enregistrez au moins une paire avant de lancer la restitution.'),
+                    'rounds' => $requirePair && ! $launch
+                        ? __('Gardez au moins une paire : les étudiants voient déjà la restitution.')
+                        : __('Enregistrez au moins une paire avant de lancer la restitution.'),
                 ]);
             }
 
@@ -350,5 +368,124 @@ class RestitutionService
         }
 
         $rubric->criteria()->whereNotIn('id', $kept)->delete();
+    }
+
+    /**
+     * @param  list<array{id: ?int, label: string}>  $consultantCriteria
+     * @param  list<array{id: ?int, label: string}>  $directionCriteria
+     */
+    private function assertGridsFrozen(Project $project, array $consultantCriteria, array $directionCriteria): void
+    {
+        $this->assertGridFrozen($project, RubricKind::Consultant, 'consultant_criteria', $consultantCriteria);
+        $this->assertGridFrozen($project, RubricKind::Direction, 'direction_criteria', $directionCriteria);
+    }
+
+    /**
+     * @param  list<array{id: ?int, label: string}>  $criteria
+     */
+    private function assertGridFrozen(Project $project, RubricKind $kind, string $key, array $criteria): void
+    {
+        $rubric = $project->rubrics()->where('kind', $kind->value)->first();
+        $existing = $rubric === null
+            ? []
+            : $rubric->criteria()
+                ->orderBy('sort_order')
+                ->orderBy('id')
+                ->get()
+                ->map(fn ($criterion) => [
+                    'id' => $criterion->id,
+                    'label' => $criterion->label,
+                ])
+                ->values()
+                ->all();
+
+        $incoming = array_map(fn (array $criterion) => [
+            'id' => $criterion['id'],
+            'label' => $criterion['label'],
+        ], $criteria);
+
+        if ($existing !== $incoming) {
+            throw ValidationException::withMessages([
+                $key => __('Les grilles A et B restent figées après le lancement.'),
+            ]);
+        }
+    }
+
+    /**
+     * @param  list<array{round: int, consultant_group_id: int, direction_group_id: int}>  $stored
+     */
+    private function reconcileLaunchedPairs(RestitutionPlan $plan, array $stored): void
+    {
+        /** @var Collection<int, RestitutionPair> $existing */
+        $existing = $plan->pairs()->lockForUpdate()->get();
+
+        // Clear live slots first so two pairs can exchange rounds without colliding.
+        // The in-memory models must match that clear, or a pair that keeps its
+        // round looks unchanged and Eloquent skips writing active_round back.
+        RestitutionPair::query()
+            ->where('restitution_plan_id', $plan->id)
+            ->update(['active_round' => null]);
+
+        foreach ($existing as $pair) {
+            $pair->active_round = null;
+            $pair->syncOriginalAttribute('active_round', null);
+        }
+
+        $used = [];
+
+        foreach ($stored as $wanted) {
+            $match = $this->matchPair($existing, $used, $wanted);
+
+            if (! $match instanceof RestitutionPair) {
+                $plan->pairs()->create([
+                    'round' => $wanted['round'],
+                    'active_round' => $wanted['round'],
+                    'consultant_group_id' => $wanted['consultant_group_id'],
+                    'direction_group_id' => $wanted['direction_group_id'],
+                ]);
+
+                continue;
+            }
+
+            $used[$match->id] = true;
+            $match->update([
+                'round' => $wanted['round'],
+                'active_round' => $wanted['round'],
+                'retired_at' => null,
+            ]);
+        }
+
+        foreach ($existing as $pair) {
+            if (isset($used[$pair->id]) || ! $pair->isLive()) {
+                continue;
+            }
+
+            $pair->update([
+                'retired_at' => now(),
+                'active_round' => null,
+            ]);
+        }
+    }
+
+    /**
+     * @param  Collection<int, RestitutionPair>  $existing
+     * @param  array<int, true>  $used
+     * @param  array{round: int, consultant_group_id: int, direction_group_id: int}  $wanted
+     */
+    private function matchPair(Collection $existing, array $used, array $wanted): ?RestitutionPair
+    {
+        $candidates = $existing->filter(function (RestitutionPair $pair) use ($used, $wanted) {
+            return ! isset($used[$pair->id])
+                && (int) $pair->consultant_group_id === (int) $wanted['consultant_group_id']
+                && (int) $pair->direction_group_id === (int) $wanted['direction_group_id'];
+        });
+
+        return $candidates->first(
+            fn (RestitutionPair $pair) => $pair->isLive() && (int) $pair->round === (int) $wanted['round'],
+        ) ?? $candidates->first(
+            fn (RestitutionPair $pair) => $pair->isLive(),
+        ) ?? $candidates
+            ->sortByDesc(fn (RestitutionPair $pair) => $pair->retired_at?->getTimestamp() ?? 0)
+            ->first();
     }
 }

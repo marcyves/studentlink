@@ -28,7 +28,7 @@ class RestitutionController extends Controller
             'groups' => fn ($query) => $query->withCount('members'),
             'rubric.criteria',
             'rubrics.criteria',
-            'restitutionPlan.pairs',
+            'restitutionPlan.livePairs',
         ]);
 
         $plan = $project->restitutionPlan;
@@ -74,11 +74,13 @@ class RestitutionController extends Controller
     public function update(Request $request, Project $project): RedirectResponse
     {
         $project = $this->authorizeProject($project);
-        $this->restitutions->save($project, $request->all(), launch: false);
+        $plan = $this->restitutions->save($project, $request->all(), launch: false);
 
         return redirect()
             ->route('professor.restitutions.edit', $project)
-            ->with('success', __('Appariement enregistré. Les étudiants ne le voient pas encore.'));
+            ->with('success', $plan->isLaunched()
+                ? __('Appariement mis à jour. Les étudiants voient la nouvelle répartition.')
+                : __('Appariement enregistré. Les étudiants ne le voient pas encore.'));
     }
 
     public function launch(Request $request, Project $project): RedirectResponse
@@ -111,7 +113,9 @@ class RestitutionController extends Controller
      */
     private function rounds(?RestitutionPlan $plan): array
     {
-        if ($plan === null || $plan->pairs->isEmpty()) {
+        $pairs = $plan?->livePairs;
+
+        if ($plan === null || $pairs === null || $pairs->isEmpty()) {
             return [[
                 'pairs' => [[
                     'consultant_group_id' => '',
@@ -120,7 +124,7 @@ class RestitutionController extends Controller
             ]];
         }
 
-        return $plan->pairs
+        return $pairs
             ->groupBy('round')
             ->sortKeys()
             ->map(fn ($pairs) => [

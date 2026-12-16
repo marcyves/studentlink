@@ -56,6 +56,7 @@ class PeerEvaluationController extends Controller
             ->reject(fn (PeerEvaluation $evaluation) => $this->reviewsSelfOrOwnGroup($evaluation))
             ->reject(fn (PeerEvaluation $evaluation) => $context->blocks($evaluation))
             ->reject(fn (PeerEvaluation $evaluation) => $this->interClosedByRestitution($evaluation, $restitutionProjects))
+            ->reject(fn (PeerEvaluation $evaluation) => ! $evaluation->staysInLivePairing())
             ->map(fn (PeerEvaluation $evaluation) => $this->formatEvaluation(
                 $evaluation,
                 excludedGroups: $evaluation->type === EvaluationType::Inter
@@ -83,6 +84,7 @@ class PeerEvaluationController extends Controller
     public function show(PeerEvaluation $evaluation): Response
     {
         $this->authorizeEvaluation($evaluation);
+        $this->assertRestitutionPairIsLive($evaluation);
         $this->assertNotReviewingSelfOrOwnGroup($evaluation);
         $this->assertInterStillOpen($evaluation);
 
@@ -118,6 +120,7 @@ class PeerEvaluationController extends Controller
     public function update(Request $request, PeerEvaluation $evaluation): RedirectResponse
     {
         $this->authorizeEvaluation($evaluation);
+        $this->assertRestitutionPairIsLive($evaluation);
         $this->assertNotReviewingSelfOrOwnGroup($evaluation);
         $this->assertInterStillOpen($evaluation);
 
@@ -338,6 +341,17 @@ class PeerEvaluationController extends Controller
     /**
      * @param  Collection<int, int>  $restitutionProjects
      */
+    private function assertRestitutionPairIsLive(PeerEvaluation $evaluation): void
+    {
+        $evaluation->loadMissing('restitutionPair');
+
+        if ($evaluation->staysInLivePairing()) {
+            return;
+        }
+
+        abort(403, __('Cette paire ne fait plus partie de la restitution.'));
+    }
+
     private function interClosedByRestitution(PeerEvaluation $evaluation, Collection $restitutionProjects): bool
     {
         return $evaluation->type === EvaluationType::Inter
@@ -508,7 +522,8 @@ class PeerEvaluationController extends Controller
 
             if (
                 $evaluation->type === EvaluationType::Consultant
-                && $pair?->plan?->isLaunched()
+                && $pair?->isLive()
+                && $pair->plan?->isLaunched()
             ) {
                 $data['subject'] = [
                     'name' => $pair->consultantGroup?->subject_original_name,

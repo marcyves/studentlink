@@ -64,4 +64,19 @@ class PeerEvaluation extends Model
     {
         return $this->hasMany(PeerEvaluationScore::class);
     }
+
+    /**
+     * A restitution score stays in the live pairing only while its two teams
+     * are still paired in the same roles. Other evaluations are unaffected.
+     */
+    public function staysInLivePairing(): bool
+    {
+        if (! $this->type->isRestitution()) {
+            return true;
+        }
+
+        $pair = $this->restitutionPair;
+
+        return $pair !== null && $pair->isLive();
+    }
 }
