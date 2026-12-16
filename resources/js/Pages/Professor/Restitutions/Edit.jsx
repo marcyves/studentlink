@@ -36,9 +36,6 @@ export default function Edit({
     });
 
     const launched = project.launched;
-    const distinctSubjects = new Set(
-        groups.filter((group) => group.subject_key).map((group) => group.subject_key),
-    ).size;
 
     const updateCriterion = (key, index, label) => {
         const criteria = data[key].map((criterion, criterionIndex) =>
@@ -202,11 +199,6 @@ export default function Edit({
                 {groups.length < 2 && (
                     <p className="text-sm text-on-surface/70">
                         {t('Aucune équipe. Déposez les sujets du projet avant d\'apparier.')}
-                    </p>
-                )}
-                {groups.length >= 2 && distinctSubjects < 2 && (
-                    <p className="text-sm text-on-surface/70">
-                        {t('Il faut au moins deux équipes portant des sujets différents.')}
                     </p>
                 )}
 

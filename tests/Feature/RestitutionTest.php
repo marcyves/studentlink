@@ -52,17 +52,13 @@ class RestitutionTest extends TestCase
 
     public function test_professor_prepares_rounds_that_students_cannot_see_until_launch(): void
     {
-        [$professor, $project, $consultant, $direction, $talvence, $orvella, $talvenceAgain, $alverne] = $this->scene();
+        [$professor, $project, $consultant, $direction, $talvence, $orvella, , $alverne] = $this->scene();
 
         app(PeerEvaluationSyncService::class)->syncForProject($project);
         $this->assertDatabaseHas('peer_evaluations', [
             'project_id' => $project->id,
             'type' => EvaluationType::Inter->value,
         ]);
-
-        $this->actingAs($professor)
-            ->put(route('professor.restitutions.update', $project), $this->payload($talvence, $talvenceAgain))
-            ->assertSessionHasErrors('rounds');
 
         $this->actingAs($professor)
             ->put(route('professor.restitutions.update', $project), [
@@ -641,7 +637,187 @@ class RestitutionTest extends TestCase
                 $this->assertArrayHasKey($key, $translations, $locale);
                 $this->assertNotSame('', $translations[$key], $locale);
             }
+
+            $this->assertArrayNotHasKey('Il faut au moins deux équipes portant des sujets différents.', $translations, $locale);
+            $this->assertArrayNotHasKey(
+                'L\'équipe direction doit avoir travaillé sur un autre sujet que l\'équipe consultante.',
+                $translations,
+                $locale,
+            );
         }
+    }
+
+    public function test_professor_can_pair_teams_that_received_the_same_subject_before_and_after_launch(): void
+    {
+        [$professor, $project, $consultant, , $talvence, $orvella, $talvenceAgain] = $this->scene();
+        $sameCase = $talvenceAgain->members()->first();
+
+        $this->assertSame($talvence->subject_file_path, $talvenceAgain->subject_file_path);
+        $this->assertNotSame($talvence->id, $talvenceAgain->id);
+
+        $orvella->update(['subject_file_path' => null]);
+
+        $this->actingAs($professor)
+            ->put(route('professor.restitutions.update', $project), $this->payload($talvence, $orvella))
+            ->assertSessionHasErrors([
+                'rounds' => 'Chaque équipe de la restitution doit avoir un sujet.',
+            ]);
+
+        $orvella->update(['subject_file_path' => 'subjects/orvella.pdf']);
+
+        $this->actingAs($professor)
+            ->put(route('professor.restitutions.update', $project), $this->payload($talvence, $talvence))
+            ->assertSessionHasErrors([
+                'rounds' => 'L\'équipe consultante et l\'équipe direction sont deux équipes différentes.',
+            ]);
+
+        $this->actingAs($professor)
+            ->put(route('professor.restitutions.update', $project), [
+                'rounds' => [[
+                    'pairs' => [
+                        [
+                            'consultant_group_id' => $talvence->id,
+                            'direction_group_id' => $talvenceAgain->id,
+                        ],
+                        [
+                            'consultant_group_id' => $talvence->id,
+                            'direction_group_id' => $orvella->id,
+                        ],
+                    ],
+                ]],
+                'consultant_criteria' => [['id' => null, 'label' => 'Diagnostic']],
+                'direction_criteria' => [['id' => null, 'label' => 'Rôle']],
+            ])
+            ->assertSessionHasErrors([
+                'rounds' => 'Une équipe ne peut apparaître qu\'une fois dans une manche.',
+            ]);
+
+        $this->actingAs($professor)
+            ->put(route('professor.restitutions.update', $project), $this->payload($talvence, $talvenceAgain))
+            ->assertRedirect(route('professor.restitutions.edit', $project))
+            ->assertSessionHas('success', 'Appariement enregistré. Les étudiants ne le voient pas encore.');
+
+        $plan = RestitutionPlan::query()->where('project_id', $project->id)->firstOrFail();
+        $this->assertSame(RestitutionStatus::Draft, $plan->status);
+        $draft = $plan->pairs()->firstOrFail();
+        $this->assertSame($talvence->id, $draft->consultant_group_id);
+        $this->assertSame($talvenceAgain->id, $draft->direction_group_id);
+
+        $this->actingAs($sameCase)
+            ->get(route('student.restitutions.subject', $draft))
+            ->assertForbidden();
+
+        $this->actingAs($professor)
+            ->post(route('professor.restitutions.launch', $project), $this->payload($talvence, $orvella))
+            ->assertRedirect(route('professor.restitutions.edit', $project));
+
+        $criteria = $this->savedCriteria($project);
+
+        $this->actingAs($professor)
+            ->put(route('professor.restitutions.update', $project), [
+                ...$criteria,
+                'rounds' => [[
+                    'pairs' => [[
+                        'consultant_group_id' => $talvence->id,
+                        'direction_group_id' => $talvenceAgain->id,
+                    ]],
+                ]],
+            ])
+            ->assertRedirect(route('professor.restitutions.edit', $project))
+            ->assertSessionHas('success', 'Appariement mis à jour. Les étudiants voient la nouvelle répartition.');
+
+        $plan->refresh();
+        $this->assertSame(RestitutionStatus::Launched, $plan->status);
+        $pair = $plan->livePairs()->firstOrFail();
+        $this->assertSame($talvence->id, $pair->consultant_group_id);
+        $this->assertSame($talvenceAgain->id, $pair->direction_group_id);
+
+        $this->actingAs($professor)
+            ->put(route('professor.restitutions.update', $project), [
+                ...$criteria,
+                'rounds' => [[
+                    'pairs' => [
+                        [
+                            'consultant_group_id' => $talvence->id,
+                            'direction_group_id' => $talvenceAgain->id,
+                        ],
+                        [
+                            'consultant_group_id' => $talvence->id,
+                            'direction_group_id' => $orvella->id,
+                        ],
+                    ],
+                ]],
+            ])
+            ->assertSessionHasErrors([
+                'rounds' => 'Une équipe ne peut apparaître qu\'une fois dans une manche.',
+            ]);
+
+        $gridA = PeerEvaluation::query()
+            ->where('reviewer_id', $sameCase->id)
+            ->where('type', EvaluationType::Consultant)
+            ->where('restitution_pair_id', $pair->id)
+            ->firstOrFail();
+        $diagnostic = $gridA->project->rubricFor(EvaluationType::Consultant)->criteria()->firstOrFail();
+        $this->actingAs($sameCase)
+            ->put(route('student.evaluations.update', $gridA), [
+                'scores' => [$gridA->id => [$diagnostic->id => 4]],
+            ])
+            ->assertRedirect(route('student.evaluations.index'));
+
+        $gridB = PeerEvaluation::query()
+            ->where('reviewer_id', $consultant->id)
+            ->where('type', EvaluationType::Direction)
+            ->where('restitution_pair_id', $pair->id)
+            ->firstOrFail();
+        $role = $gridB->project->rubricFor(EvaluationType::Direction)->criteria()->firstOrFail();
+        $this->actingAs($consultant)
+            ->put(route('student.evaluations.update', $gridB), [
+                'scores' => [$gridB->id => [$role->id => 3]],
+            ])
+            ->assertRedirect(route('student.evaluations.index'));
+
+        $this->actingAs($sameCase)
+            ->get(route('student.restitutions.subject', $pair))
+            ->assertOk()
+            ->assertDownload('Talvence.pdf');
+
+        $this->actingAs($professor)
+            ->get(route('professor.restitutions.edit', $project))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Professor/Restitutions/Edit')
+                ->where('groups', function ($groups) {
+                    $groups = collect($groups);
+
+                    return $groups->every(fn ($group) => ! array_key_exists('subject_key', $group))
+                        && $groups->firstWhere('name', 'Talvence 1')['subject_available'] === true
+                        && $groups->firstWhere('name', 'Talvence 2')['subject_available'] === true;
+                }));
+
+        $csv = $this->actingAs($professor)
+            ->get(route('professor.grades.export', $project))
+            ->assertOk()
+            ->streamedContent();
+        $this->assertStringContainsString('Sam', $csv);
+        $this->assertStringContainsString('Camille', $csv);
+        $this->assertStringContainsString('Manche 1 · Talvence 1', $csv);
+        $this->assertStringContainsString('Manche 1 · Talvence 2', $csv);
+
+        $this->actingAs($professor)
+            ->put(route('professor.restitutions.update', $project), [
+                ...$criteria,
+                'consultant_criteria' => [['id' => $diagnostic->id, 'label' => 'Autre diagnostic']],
+                'rounds' => [[
+                    'pairs' => [[
+                        'consultant_group_id' => $talvence->id,
+                        'direction_group_id' => $talvenceAgain->id,
+                    ]],
+                ]],
+            ])
+            ->assertSessionHasErrors('consultant_criteria');
+        $this->assertSame('Diagnostic', $diagnostic->refresh()->label);
+        $this->assertSame(4, $gridA->scores()->firstOrFail()->score);
+        $this->assertSame(3, $gridB->scores()->firstOrFail()->score);
     }
 
     /**
