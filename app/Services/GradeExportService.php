@@ -6,6 +6,7 @@ use App\Enums\EvaluationType;
 use App\Models\Group;
 use App\Models\PeerEvaluation;
 use App\Models\Project;
+use App\Support\IntraMembership;
 use App\Support\PeerWeightedNote;
 use App\Support\SameSubjectGroups;
 use Illuminate\Support\Collection;
@@ -53,6 +54,7 @@ class GradeExportService
                 ->orderBy('id')
                 ->get()
                 ->reject(fn (PeerEvaluation $evaluation) => $this->sameSubjectReview($project, $evaluation))
+                ->reject(fn (PeerEvaluation $evaluation) => $this->formerTeammateReview($project, $evaluation))
                 ->reject(fn (PeerEvaluation $evaluation) => ! $evaluation->staysInLivePairing())
                 ->values();
 
@@ -197,6 +199,19 @@ class GradeExportService
             ->map(fn (PeerEvaluation $evaluation) => $this->weightedNote($evaluation))
             ->filter(fn (?float $note) => $note !== null)
             ->values();
+    }
+
+    private function formerTeammateReview(Project $project, PeerEvaluation $evaluation): bool
+    {
+        if ($evaluation->type !== EvaluationType::Intra) {
+            return false;
+        }
+
+        return ! IntraMembership::together(
+            $project->groups,
+            (int) $evaluation->reviewer_id,
+            $evaluation->reviewee_user_id === null ? null : (int) $evaluation->reviewee_user_id,
+        );
     }
 
     private function sameSubjectReview(Project $project, PeerEvaluation $evaluation): bool

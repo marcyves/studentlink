@@ -216,6 +216,7 @@
     "Vous ne pouvez pas vous évaluer vous-même.": "You cannot assess yourself.",
     "Vous ne pouvez pas évaluer votre propre groupe.": "You cannot assess your own group.",
     "Vous ne pouvez pas évaluer un groupe qui a reçu le même sujet.": "You cannot assess a group that received the same subject.",
+    "Vous ne pouvez plus noter ce coéquipier : vous n'êtes plus dans le même groupe.": "You can no longer score this teammate: you are no longer in the same group.",
     "Sur « :project », vous n'évaluez pas les groupes qui ont reçu le même sujet : :groups.": "On “:project”, you do not assess groups that received the same subject: :groups.",
     "Indiquez une note pour chaque cible de cette série.": "Enter a score for every target in this set.",
     ":count coéquipiers": ":count teammates",

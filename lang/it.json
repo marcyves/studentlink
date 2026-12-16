@@ -216,6 +216,7 @@
     "Vous ne pouvez pas vous évaluer vous-même.": "Non puoi valutare te stesso.",
     "Vous ne pouvez pas évaluer votre propre groupe.": "Non puoi valutare il tuo stesso gruppo.",
     "Vous ne pouvez pas évaluer un groupe qui a reçu le même sujet.": "Non puoi valutare un gruppo che ha ricevuto lo stesso tema.",
+    "Vous ne pouvez plus noter ce coéquipier : vous n'êtes plus dans le même groupe.": "Non puoi più valutare questo compagno di gruppo: non siete più nello stesso gruppo.",
     "Sur « :project », vous n'évaluez pas les groupes qui ont reçu le même sujet : :groups.": "Su « :project » non valuti i gruppi che hanno ricevuto lo stesso tema: :groups.",
     "Indiquez une note pour chaque cible de cette série.": "Indica un voto per ogni destinatario di questa serie.",
     ":count coéquipiers": ":count compagni",

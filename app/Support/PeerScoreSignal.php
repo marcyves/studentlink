@@ -38,7 +38,8 @@ class PeerScoreSignal
     }
 
     /**
-     * Completed reviews, without inter-group scores of a group that received the same subject.
+     * Completed reviews, without inter-group scores of a group that received the same subject
+     * and without intra scores of people who no longer share a group.
      *
      * @param  Collection<int, int>  $ids
      * @return Collection<int, Collection<int, PeerEvaluation>>
@@ -58,7 +59,17 @@ class PeerScoreSignal
             ->with(['reviewer:id,name', 'scores.criterion', 'revieweeGroup'])
             ->get()
             ->reject(function (PeerEvaluation $evaluation) use ($projects, $groups) {
-                $memberships = ($groups->get($evaluation->project_id) ?? collect())
+                $projectGroups = $groups->get($evaluation->project_id) ?? collect();
+
+                if ($evaluation->type === EvaluationType::Intra) {
+                    return ! IntraMembership::together(
+                        $projectGroups,
+                        (int) $evaluation->reviewer_id,
+                        $evaluation->reviewee_user_id === null ? null : (int) $evaluation->reviewee_user_id,
+                    );
+                }
+
+                $memberships = $projectGroups
                     ->filter(fn (Group $group) => $group->members->contains('id', $evaluation->reviewer_id));
 
                 return $evaluation->type === EvaluationType::Inter
