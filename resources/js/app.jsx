@@ -1,9 +1,14 @@
 import '../css/app.css';
 import './bootstrap';
 
+import AppShell from '@/Layouts/AppShell';
 import { createInertiaApp, router } from '@inertiajs/react';
 import { resolvePageComponent } from 'laravel-vite-plugin/inertia-helpers';
 import { createRoot } from 'react-dom/client';
+
+function shellLayout(page) {
+    return <AppShell>{page}</AppShell>;
+}
 
 function applyDocumentLang(page) {
     const locale = page?.props?.locale;
@@ -24,7 +29,11 @@ createInertiaApp({
         resolvePageComponent(
             `./Pages/${name}.jsx`,
             import.meta.glob('./Pages/**/*.jsx'),
-        ),
+        ).then((module) => {
+            module.default.layout = module.default.layout || shellLayout;
+
+            return module;
+        }),
     setup({ el, App, props }) {
         applyDocumentLang(props.initialPage);
 

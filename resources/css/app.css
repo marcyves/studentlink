@@ -258,6 +258,32 @@ select {
     margin-bottom: 0;
 }
 
+/*
+ * The shell fills the viewport and the copyright sits at the end.
+ * The margin clears the fixed student tab bar.
+ */
+#app {
+    display: flex;
+    flex-direction: column;
+    min-height: 100vh;
+    width: 100%;
+}
+
+.sl-copyright {
+    flex-shrink: 0;
+    border-top: 2px solid rgb(var(--sl-cyan));
+    background-color: rgb(var(--sl-surface));
+    color: rgb(var(--sl-on) / 0.55);
+    font-size: 0.75rem;
+    line-height: 1.25rem;
+    text-align: center;
+    padding: 0.5rem 1rem;
+}
+
+body:has(nav.fixed.bottom-0) .sl-copyright {
+    margin-bottom: 4.75rem;
+}
+
 .slider-peer::-moz-range-thumb {
     width: 24px;
     height: 24px;

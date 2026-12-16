@@ -5,7 +5,7 @@ import { useT } from '@/i18n';
 export default function AdminLayout({ children, title }) {
     const t = useT();
     return (
-        <div className="min-h-screen bg-surface">
+        <div className="flex flex-1 flex-col bg-surface">
             <header className="sticky top-0 z-30 border-b border-line bg-card">
                 <div className="mx-auto flex min-h-[66px] max-w-6xl items-center justify-between gap-3 px-4 py-2">
                     <BrandLockup

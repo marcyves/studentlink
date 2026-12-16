@@ -68,7 +68,7 @@ export default function Welcome({
         <>
             <Head title={t('Accueil')} />
 
-            <div className="flex min-h-screen flex-col bg-surface">
+            <div className="flex flex-1 flex-col bg-surface">
                 <header className="border-b border-line bg-card">
                     <div className="mx-auto flex min-h-[66px] w-full max-w-6xl flex-wrap items-center justify-between gap-x-3 gap-y-2 px-4 py-2 md:px-8">
                     <Link href="/" className="flex min-w-0 items-center gap-3">

@@ -13,4 +13,9 @@ return [
     */
     'geolocate_logins' => env('STUDENTLINK_GEOLOCATE', true),
 
+    /*
+    | Shown in the app footer as 1.<pull request>.
+    */
+    'version' => '1.0',
+
 ];
