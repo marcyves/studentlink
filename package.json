@@ -5,7 +5,7 @@
     "scripts": {
         "build": "vite build",
         "dev": "vite",
-        "test:js": "node --test tests/js/chatRefresh.test.js"
+        "test:js": "node --test tests/js/chatRefresh.test.js tests/js/restitutionRounds.test.js"
     },
     "devDependencies": {
         "@headlessui/react": "^2.0.0",

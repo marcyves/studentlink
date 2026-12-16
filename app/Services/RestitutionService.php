@@ -27,8 +27,9 @@ class RestitutionService
         $rounds = $this->roundsFrom($input);
         $consultantCriteria = $this->criteriaFrom($input, 'consultant_criteria');
         $directionCriteria = $this->criteriaFrom($input, 'direction_criteria');
+        $allowRepeatPresenters = $this->allowRepeatPresenters($input);
 
-        return DB::transaction(function () use ($project, $rounds, $consultantCriteria, $directionCriteria, $launch) {
+        return DB::transaction(function () use ($project, $rounds, $consultantCriteria, $directionCriteria, $launch, $allowRepeatPresenters) {
             $plan = RestitutionPlan::query()
                 ->where('project_id', $project->id)
                 ->lockForUpdate()
@@ -44,7 +45,7 @@ class RestitutionService
                 $this->assertCriteria($consultantCriteria, 'consultant_criteria', __('Ajoutez au moins un critère à la grille A.'));
                 $this->assertCriteria($directionCriteria, 'direction_criteria', __('Ajoutez au moins un critère à la grille B.'));
                 $this->assertGridsFrozen($project, $consultantCriteria, $directionCriteria);
-                $pairs = $this->assertPairs($project, $rounds, launch: false, requirePair: true);
+                $pairs = $this->assertPairs($project, $rounds, launch: false, requirePair: true, allowRepeatPresenters: $allowRepeatPresenters);
                 $this->reconcileLaunchedPairs($plan, $pairs);
                 $project->unsetRelation('restitutionPlan');
                 app(PeerEvaluationSyncService::class)->syncForProject($project);
@@ -54,7 +55,7 @@ class RestitutionService
 
             $this->assertCriteria($consultantCriteria, 'consultant_criteria', __('Ajoutez au moins un critère à la grille A.'));
             $this->assertCriteria($directionCriteria, 'direction_criteria', __('Ajoutez au moins un critère à la grille B.'));
-            $pairs = $this->assertPairs($project, $rounds, $launch);
+            $pairs = $this->assertPairs($project, $rounds, $launch, allowRepeatPresenters: $allowRepeatPresenters);
 
             $plan ??= RestitutionPlan::create([
                 'project_id' => $project->id,
@@ -231,11 +232,26 @@ class RestitutionService
         }
     }
 
+    private function allowRepeatPresenters(array $input): bool
+    {
+        $value = $input['allow_repeat_presenters'] ?? false;
+
+        if (is_bool($value)) {
+            return $value;
+        }
+
+        if (is_int($value) || is_string($value)) {
+            return filter_var($value, FILTER_VALIDATE_BOOLEAN);
+        }
+
+        return false;
+    }
+
     /**
      * @param  list<array{pairs: list<array{consultant_group_id: mixed, direction_group_id: mixed}>}>  $rounds
      * @return list<array{round: int, consultant_group_id: int, direction_group_id: int}>
      */
-    private function assertPairs(Project $project, array $rounds, bool $launch, bool $requirePair = false): array
+    private function assertPairs(Project $project, array $rounds, bool $launch, bool $requirePair = false, bool $allowRepeatPresenters = false): array
     {
         if ($rounds === []) {
             if ($launch || $requirePair) {
@@ -251,9 +267,11 @@ class RestitutionService
 
         $groups = $project->groups()->get()->keyBy('id');
         $stored = [];
+        $alreadyPresented = [];
 
         foreach ($rounds as $index => $round) {
             $seen = [];
+            $presentedThisRound = [];
 
             foreach ($round['pairs'] as $pair) {
                 $consultantId = (int) $pair['consultant_group_id'];
@@ -285,8 +303,15 @@ class RestitutionService
                     ]);
                 }
 
+                if (! $allowRepeatPresenters && $index > 0 && isset($alreadyPresented[$consultant->id])) {
+                    throw ValidationException::withMessages([
+                        'rounds' => __('À partir de la 2e manche, une équipe qui a déjà présenté n\'est plus disponible comme équipe consultante, sauf autorisation.'),
+                    ]);
+                }
+
                 $seen[$consultant->id] = true;
                 $seen[$direction->id] = true;
+                $presentedThisRound[$consultant->id] = true;
 
                 $stored[] = [
                     'round' => $index + 1,
@@ -294,6 +319,8 @@ class RestitutionService
                     'direction_group_id' => $direction->id,
                 ];
             }
+
+            $alreadyPresented += $presentedThisRound;
         }
 
         return $stored;

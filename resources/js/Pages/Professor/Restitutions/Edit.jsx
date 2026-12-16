@@ -1,3 +1,4 @@
+import Checkbox from '@/Components/Checkbox';
 import FlashMessage from '@/Components/FlashMessage';
 import InputError from '@/Components/InputError';
 import Modal from '@/Components/Modal';
@@ -5,6 +6,7 @@ import PrimaryButton from '@/Components/PrimaryButton';
 import TextInput from '@/Components/TextInput';
 import ProfessorLayout from '@/Layouts/ProfessorLayout';
 import { useT } from '@/i18n';
+import { consultantIdsAlreadyPresented } from '@/lib/restitutionRounds';
 import { Head, Link, useForm } from '@inertiajs/react';
 import { useState } from 'react';
 
@@ -24,6 +26,7 @@ export default function Edit({
     project,
     groups,
     rounds,
+    allow_repeat_presenters: allowRepeatPresenters = false,
     consultant_criteria: consultantCriteria,
     direction_criteria: directionCriteria,
 }) {
@@ -31,6 +34,7 @@ export default function Edit({
     const [confirmLaunch, setConfirmLaunch] = useState(false);
     const { data, setData, put, post, processing, errors } = useForm({
         rounds,
+        allow_repeat_presenters: Boolean(allowRepeatPresenters),
         consultant_criteria: consultantCriteria,
         direction_criteria: directionCriteria,
     });
@@ -196,13 +200,34 @@ export default function Edit({
                     </button>
                 </div>
 
+                <label className="flex items-start gap-3 rounded-studentlink border border-line bg-card p-4 text-sm text-on-surface">
+                    <Checkbox
+                        checked={data.allow_repeat_presenters}
+                        onChange={(event) => setData('allow_repeat_presenters', event.target.checked)}
+                        className="mt-1"
+                    />
+                    <span>
+                        <span className="font-medium">
+                            {t('Autoriser une équipe ayant déjà présenté à présenter une deuxième fois')}
+                        </span>
+                        <span className="mt-1 block text-on-surface/70">
+                            {t('À partir de la 2e manche, une équipe déjà consultante n\'est plus proposée pour présenter. Une équipe qui n\'a joué que la direction peut encore être choisie.')}
+                        </span>
+                    </span>
+                </label>
+
                 {groups.length < 2 && (
                     <p className="text-sm text-on-surface/70">
                         {t('Aucune équipe. Déposez les sujets du projet avant d\'apparier.')}
                     </p>
                 )}
 
-                {data.rounds.map((round, roundIndex) => (
+                {data.rounds.map((round, roundIndex) => {
+                    const blockedConsultantIds = data.allow_repeat_presenters
+                        ? undefined
+                        : consultantIdsAlreadyPresented(data.rounds, roundIndex);
+
+                    return (
                     <section
                         key={roundIndex}
                         className="space-y-4 rounded-studentlink border border-line bg-card p-4"
@@ -225,12 +250,15 @@ export default function Edit({
                         {round.pairs.map((pair, pairIndex) => (
                             <div
                                 key={pairIndex}
-                                className="grid gap-3 sm:grid-cols-[1fr_1fr_auto]"
+                                className="grid items-start gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]"
                             >
                                 <TeamSelect
                                     label={t('Équipe consultante')}
                                     value={pair.consultant_group_id}
                                     groups={groups}
+                                    blockedIds={blockedConsultantIds}
+                                    blockedLabel={t('Déjà présentée')}
+                                    blockedHint={t('Cette équipe a déjà présenté. Cochez l\'autorisation pour la sélectionner à nouveau, ou choisissez une autre équipe.')}
                                     onChange={(value) =>
                                         updatePair(roundIndex, pairIndex, 'consultant_group_id', value)
                                     }
@@ -246,7 +274,7 @@ export default function Edit({
                                 <button
                                     type="button"
                                     onClick={() => removePair(roundIndex, pairIndex)}
-                                    className="self-end pb-2 text-sm text-red-600"
+                                    className="pt-7 text-left text-sm text-red-600"
                                 >
                                     {t('Retirer la paire')}
                                 </button>
@@ -261,7 +289,8 @@ export default function Edit({
                             {t('Ajouter une paire')}
                         </button>
                     </section>
-                ))}
+                    );
+                })}
 
                 <InputError message={errorText(errors.rounds)} />
                 <InputError message={errorText(errors.launch)} />
@@ -362,32 +391,47 @@ function GridCard({ title, text, criteria, error, locked, onChange, onAdd, onRem
     );
 }
 
-function TeamSelect({ label, value, groups, disabled, onChange }) {
+function TeamSelect({ label, value, groups, disabled, blockedIds, blockedLabel, blockedHint, onChange }) {
     const t = useT();
+    const selectedIsBlocked = blockedIds?.has(String(value ?? '')) ?? false;
 
     return (
-        <label className="block text-sm text-on-surface">
-            <span className="font-medium">{label}</span>
-            <select
-                value={String(value ?? '')}
-                disabled={disabled}
-                onChange={(event) => onChange(event.target.value)}
-                className="mt-1 w-full rounded-studentlink border border-line bg-card px-3 py-2 text-sm text-on-surface disabled:opacity-70"
-            >
-                <option value="">{t('Choisir une équipe')}</option>
-                {groups.map((group) => (
-                    <option key={group.id} value={String(group.id)} disabled={!group.subject_available}>
-                        {group.name}
-                        {' · '}
-                        {group.subject_available
-                            ? group.subject_name
-                            : t('Sujet manquant')}
-                        {group.members_count > 1
-                            ? ` · ${t(':count membres', { count: group.members_count })}`
-                            : ` · ${t(':count membre', { count: group.members_count })}`}
-                    </option>
-                ))}
-            </select>
-        </label>
+        <div>
+            <label className="block text-sm text-on-surface">
+                <span className="font-medium">{label}</span>
+                <select
+                    value={String(value ?? '')}
+                    disabled={disabled}
+                    onChange={(event) => onChange(event.target.value)}
+                    className="mt-1 w-full min-w-0 max-w-full rounded-studentlink border border-line bg-card px-3 py-2 text-sm text-on-surface disabled:opacity-70"
+                >
+                    <option value="">{t('Choisir une équipe')}</option>
+                    {groups.map((group) => {
+                        const alreadyPresented = blockedIds?.has(String(group.id)) ?? false;
+
+                        return (
+                            <option
+                                key={group.id}
+                                value={String(group.id)}
+                                disabled={!group.subject_available || alreadyPresented}
+                            >
+                                {group.name}
+                                {' · '}
+                                {group.subject_available
+                                    ? group.subject_name
+                                    : t('Sujet manquant')}
+                                {group.subject_available && alreadyPresented ? ` · ${blockedLabel}` : ''}
+                                {group.members_count > 1
+                                    ? ` · ${t(':count membres', { count: group.members_count })}`
+                                    : ` · ${t(':count membre', { count: group.members_count })}`}
+                            </option>
+                        );
+                    })}
+                </select>
+            </label>
+            {selectedIsBlocked && blockedHint && (
+                <p className="mt-1 text-sm text-red-600">{blockedHint}</p>
+            )}
+        </div>
     );
 }

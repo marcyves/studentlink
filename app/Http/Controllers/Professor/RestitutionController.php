@@ -55,6 +55,7 @@ class RestitutionController extends Controller
                     'subject_available' => filled($group->subject_file_path),
                 ]),
             'rounds' => $this->rounds($plan),
+            'allow_repeat_presenters' => $this->repeatsPresenter($plan),
             'consultant_criteria' => $this->criteria(
                 $project,
                 RubricKind::Consultant,
@@ -132,6 +133,31 @@ class RestitutionController extends Controller
             ])
             ->values()
             ->all();
+    }
+
+    private function repeatsPresenter(?RestitutionPlan $plan): bool
+    {
+        $pairs = $plan?->livePairs;
+
+        if ($pairs === null || $pairs->isEmpty()) {
+            return false;
+        }
+
+        $presented = [];
+
+        foreach ($pairs->groupBy(fn ($pair) => (int) $pair->round)->sortKeys() as $round => $roundPairs) {
+            foreach ($roundPairs as $pair) {
+                if ((int) $round > 1 && isset($presented[(int) $pair->consultant_group_id])) {
+                    return true;
+                }
+            }
+
+            foreach ($roundPairs as $pair) {
+                $presented[(int) $pair->consultant_group_id] = true;
+            }
+        }
+
+        return false;
     }
 
     /**
