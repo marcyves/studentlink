@@ -61,11 +61,12 @@ class PeerScoreSignal
                 $memberships = ($groups->get($evaluation->project_id) ?? collect())
                     ->filter(fn (Group $group) => $group->members->contains('id', $evaluation->reviewer_id));
 
-                return SameSubjectGroups::blockedByMembership(
-                    $projects->get($evaluation->project_id),
-                    $memberships,
-                    $evaluation->revieweeGroup,
-                );
+                return $evaluation->type === EvaluationType::Inter
+                    && SameSubjectGroups::blockedByMembership(
+                        $projects->get($evaluation->project_id),
+                        $memberships,
+                        $evaluation->revieweeGroup,
+                    );
             })
             ->groupBy('project_id');
     }

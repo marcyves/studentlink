@@ -13,7 +13,6 @@ use App\Models\RestitutionPair;
 use App\Models\RestitutionPlan;
 use App\Models\User;
 use App\Support\RestitutionGrids;
-use App\Support\SameSubjectGroups;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -277,12 +276,6 @@ class RestitutionService
                 if (! filled($consultant->subject_file_path) || ! filled($direction->subject_file_path)) {
                     throw ValidationException::withMessages([
                         'rounds' => __('Chaque équipe de la restitution doit avoir un sujet.'),
-                    ]);
-                }
-
-                if (SameSubjectGroups::share($project, $consultant, $direction)) {
-                    throw ValidationException::withMessages([
-                        'rounds' => __('L\'équipe direction doit avoir travaillé sur un autre sujet que l\'équipe consultante.'),
                     ]);
                 }
 

@@ -53,9 +53,6 @@ class RestitutionController extends Controller
                     'members_count' => (int) $group->members_count,
                     'subject_name' => $group->subject_original_name,
                     'subject_available' => filled($group->subject_file_path),
-                    'subject_key' => filled($group->subject_file_path)
-                        ? substr(hash('sha256', $group->subject_file_path), 0, 12)
-                        : null,
                 ]),
             'rounds' => $this->rounds($plan),
             'consultant_criteria' => $this->criteria(

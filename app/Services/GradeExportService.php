@@ -201,6 +201,10 @@ class GradeExportService
 
     private function sameSubjectReview(Project $project, PeerEvaluation $evaluation): bool
     {
+        if ($evaluation->type !== EvaluationType::Inter) {
+            return false;
+        }
+
         $memberships = $project->groups->filter(
             fn (Group $group) => $group->members->contains('id', $evaluation->reviewer_id),
         );
