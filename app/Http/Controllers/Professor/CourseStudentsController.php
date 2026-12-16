@@ -10,12 +10,14 @@ use App\Models\Group;
 use App\Models\GroupMessage;
 use App\Models\User;
 use App\Support\CourseStudentScoring;
+use App\Support\EvaluationRedo;
 use App\Support\FrenchSort;
 use Illuminate\Broadcasting\BroadcastException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -143,6 +145,50 @@ class CourseStudentsController extends Controller
         ]));
     }
 
+    public function authorizeRedo(Request $request, Course $course, User $student): RedirectResponse
+    {
+        abort_unless($course->professor_id === $request->user()->id, 403);
+
+        $validated = $request->validate([
+            'kind' => ['required', Rule::in(EvaluationRedo::kinds())],
+            'confirm' => ['accepted'],
+        ], [
+            'kind.required' => __('Choisissez une notation à refaire.'),
+            'kind.in' => __('Choisissez une notation à refaire.'),
+            'confirm.accepted' => __('Confirmez l\'autorisation de refaire.'),
+        ]);
+
+        if (! $this->enrolledStudent($course, $student)) {
+            throw ValidationException::withMessages([
+                'kind' => __('Choisissez un étudiant de ce cours.'),
+            ]);
+        }
+
+        $type = EvaluationRedo::typeFrom($validated['kind']);
+
+        if ($type === null) {
+            throw ValidationException::withMessages([
+                'kind' => __('Choisissez une notation à refaire.'),
+            ]);
+        }
+
+        $count = EvaluationRedo::authorize($course, $student, $type);
+
+        if ($count === 0) {
+            throw ValidationException::withMessages([
+                'kind' => __('Aucune notation :kind déjà envoyée à refaire pour :name.', [
+                    'kind' => EvaluationRedo::kindLabel($type),
+                    'name' => $student->name,
+                ]),
+            ]);
+        }
+
+        return back()->with('success', __('Refaire :kind autorisé pour :name.', [
+            'kind' => EvaluationRedo::kindLabel($type),
+            'name' => $student->name,
+        ]));
+    }
+
     public function destroy(Request $request, Course $course, User $student): RedirectResponse
     {
         abort_unless($course->professor_id === $request->user()->id, 403);
@@ -194,7 +240,7 @@ class CourseStudentsController extends Controller
      * @return array{
      *     coverage: array{total: int, missing_count: int, everyone_grouped: bool, missing: list<array{id: int, name: string}>},
      *     groups: list<array{id: int, name: string, project: string}>,
-     *     students: list<array{id: int, name: string, email: string, grouped: bool, deletable: bool, groups: list<array{id: int, name: string, project: string}>, scoring: array{intra: array{state: string, role: null}, round1: array{state: string, role: ?string}, round2: array{state: string, role: ?string}}>},
+     *     students: list<array{id: int, name: string, email: string, grouped: bool, deletable: bool, groups: list<array{id: int, name: string, project: string}>, scoring: array{intra: array{state: string, role: null}, round1: array{state: string, role: ?string}, round2: array{state: string, role: ?string}}, redo: array{intra: array{can_authorize: bool, authorized: bool}, inter: array{can_authorize: bool, authorized: bool}}>},
      *     sections: list<array{key: string, group_id: int|null, name: string|null, project: string|null, ungrouped: bool, student_ids: list<int>}>
      * }
      */
@@ -227,11 +273,17 @@ class CourseStudentsController extends Controller
         }
         unset($memberGroups);
 
-        $blocked = $this->studentsBlockedFromDeletion($course->students->pluck('id'));
+        $studentIds = $course->students->pluck('id');
+        $blocked = $this->studentsBlockedFromDeletion($studentIds);
         $statuses = $this->scoring->forCourse($course);
+        $redos = EvaluationRedo::rosterFlags($course, $studentIds);
+        $emptyRedo = [
+            'intra' => ['can_authorize' => false, 'authorized' => false],
+            'inter' => ['can_authorize' => false, 'authorized' => false],
+        ];
 
         $students = $course->students
-            ->map(function (User $student) use ($memberships, $blocked, $statuses): array {
+            ->map(function (User $student) use ($memberships, $blocked, $statuses, $redos, $emptyRedo): array {
                 $studentGroups = $memberships[$student->id] ?? [];
 
                 return [
@@ -242,6 +294,7 @@ class CourseStudentsController extends Controller
                     'deletable' => $student->isStudent() && ! isset($blocked[$student->id]),
                     'groups' => array_values($studentGroups),
                     'scoring' => $statuses[$student->id],
+                    'redo' => $redos[$student->id] ?? $emptyRedo,
                 ];
             })
             ->all();

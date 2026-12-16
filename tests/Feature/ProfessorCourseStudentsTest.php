@@ -903,6 +903,17 @@ class ProfessorCourseStudentsTest extends TestCase
             'direction',
             'consultant et direction',
             'Actions',
+            'Autoriser à refaire l\'intra',
+            'Autoriser à refaire l\'inter',
+            'Refaire l\'intra autorisé',
+            'Refaire l\'inter autorisé',
+            'Autoriser :name à refaire :kind ?',
+            ':name pourra modifier et renvoyer sa notation :kind déjà envoyée. Les notes actuelles restent valables jusqu\'au nouvel envoi.',
+            'Autoriser',
+            'intra',
+            'inter',
+            'À modifier',
+            'Votre professeur vous autorise à modifier cette notation déjà envoyée.',
         ];
 
         foreach (['en', 'it', 'es'] as $locale) {

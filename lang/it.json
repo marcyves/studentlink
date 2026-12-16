@@ -634,5 +634,20 @@
     "consultant": "consulente",
     "direction": "direzione",
     "consultant et direction": "consulente e direzione",
-    "Actions": "Azioni"
+    "Actions": "Azioni",
+    "intra": "intra",
+    "inter": "inter",
+    "Autoriser à refaire l'intra": "Autorizzare a rifare l’intra",
+    "Autoriser à refaire l'inter": "Autorizzare a rifare l’inter",
+    "Refaire l'intra autorisé": "Rifare l’intra autorizzato",
+    "Refaire l'inter autorisé": "Rifare l’inter autorizzato",
+    "Autoriser :name à refaire :kind ?": "Autorizzare :name a rifare :kind?",
+    ":name pourra modifier et renvoyer sa notation :kind déjà envoyée. Les notes actuelles restent valables jusqu'au nouvel envoi.": ":name potrà modificare e reinviare la propria valutazione :kind già inviata. I punteggi attuali restano validi fino al nuovo invio.",
+    "Autoriser": "Autorizzare",
+    "Choisissez une notation à refaire.": "Scegliete una valutazione da rifare.",
+    "Confirmez l'autorisation de refaire.": "Confermate l’autorizzazione a rifare.",
+    "Aucune notation :kind déjà envoyée à refaire pour :name.": "Nessuna valutazione :kind già inviata da rifare per :name.",
+    "Refaire :kind autorisé pour :name.": "Rifare :kind autorizzato per :name.",
+    "À modifier": "Da modificare",
+    "Votre professeur vous autorise à modifier cette notation déjà envoyée.": "Il vostro professore vi autorizza a modificare questa valutazione già inviata."
 }
