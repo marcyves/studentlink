@@ -621,5 +621,18 @@
     "Le compte de :name a été effacé.": "La cuenta de :name ha sido eliminada.",
     "Confirmez la suppression du compte.": "Confirma la eliminación de la cuenta.",
     "Cet étudiant a un groupe. Son compte ne peut pas être effacé depuis cette liste.": "Este estudiante tiene un grupo. Su cuenta no se puede eliminar desde esta lista.",
-    "Compte non effaçable : cet étudiant a un groupe.": "Cuenta no eliminable: este estudiante tiene un grupo."
+    "Compte non effaçable : cet étudiant a un groupe.": "Cuenta no eliminable: este estudiante tiene un grupo.",
+    "Collègues (intra)": "Compañeros (en el grupo)",
+    "Noté": "Evaluado",
+    "Pas noté": "Sin evaluar",
+    "Noté · :role": "Evaluado · :role",
+    "Pas noté · :role": "Sin evaluar · :role",
+    "Pas de groupe": "Sin grupo",
+    "Pas de collègue": "Sin compañero",
+    "Pas de manche": "Sin manga",
+    "Pas dans ce rôle": "Fuera de este rol",
+    "consultant": "consultor",
+    "direction": "dirección",
+    "consultant et direction": "consultor y dirección",
+    "Actions": "Acciones"
 }

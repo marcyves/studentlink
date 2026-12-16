@@ -4,6 +4,8 @@ namespace Tests\Feature;
 
 use App\Enums\CourseActivityAction;
 use App\Enums\EvaluationType;
+use App\Enums\PeerEvaluationStatus;
+use App\Enums\RestitutionStatus;
 use App\Events\GroupMessageSent;
 use App\Models\Course;
 use App\Models\CourseActivity;
@@ -12,10 +14,13 @@ use App\Models\Group;
 use App\Models\GroupMessage;
 use App\Models\PeerEvaluation;
 use App\Models\Project;
+use App\Models\RestitutionPair;
+use App\Models\RestitutionPlan;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Testing\TestResponse;
 use Tests\TestCase;
 
 class ProfessorCourseStudentsTest extends TestCase
@@ -626,6 +631,242 @@ class ProfessorCourseStudentsTest extends TestCase
         ]);
     }
 
+    public function test_roster_shows_whether_students_scored_their_current_teammates(): void
+    {
+        $professor = User::factory()->professor()->create();
+        $course = $this->courseFor($professor, 'Management', 'MPWD', 'JOIN1');
+        $project = Project::create(['course_id' => $course->id, 'title' => 'Alpha']);
+
+        $chloe = User::factory()->create(['name' => 'Chloé Petit']);
+        $alice = User::factory()->create(['name' => 'Alice Bernard']);
+        $bob = User::factory()->create(['name' => 'Bob Martin']);
+        $nina = User::factory()->create(['name' => 'Nina Leroy']);
+        $iris = User::factory()->create(['name' => 'Iris Colin']);
+        $jules = User::factory()->create(['name' => 'Jules Faure']);
+        $gaspard = User::factory()->create(['name' => 'Gaspard Noël']);
+        $hector = User::factory()->create(['name' => 'Hector Blanc']);
+        $lea = User::factory()->create(['name' => 'Léa Bernard']);
+        $marc = User::factory()->create(['name' => 'Marc Étudiant']);
+        $hugo = User::factory()->create(['name' => 'Hugo Perrin']);
+        $carla = User::factory()->create(['name' => 'Carla Diaz']);
+        $kim = User::factory()->create(['name' => 'Kim Ortega']);
+        $zoe = User::factory()->create(['name' => 'Zoé Martin']);
+        $course->students()->attach([
+            $chloe->id, $alice->id, $bob->id, $nina->id, $iris->id, $jules->id,
+            $gaspard->id, $hector->id, $lea->id, $marc->id, $hugo->id, $carla->id,
+            $kim->id, $zoe->id,
+        ]);
+
+        $sud = $this->team($project, 'Équipe Sud', $alice, $bob, $carla);
+        $this->scored($project, $alice, EvaluationType::Intra, $bob);
+        $this->scored($project, $alice, EvaluationType::Intra, $carla);
+        $sud->members()->detach($carla->id);
+        $this->scored($project, $bob, EvaluationType::Intra, $alice, status: PeerEvaluationStatus::Pending);
+        $this->scored($project, $bob, EvaluationType::Inter, group: $sud);
+
+        $this->team($project, 'Solo', $nina);
+        $this->scored($project, $nina, EvaluationType::Intra, $chloe);
+
+        $stable = $this->team($project, 'Stable', $iris, $jules, $kim);
+        $this->scored($project, $iris, EvaluationType::Intra, $jules);
+        $this->scored($project, $iris, EvaluationType::Intra, $kim);
+        $stable->members()->detach($kim->id);
+
+        $former = $this->team($project, 'Anciens', $gaspard, $hector);
+        $this->scored($project, $gaspard, EvaluationType::Intra, $hector);
+        $former->members()->detach($hector->id);
+
+        $this->team($project, 'Trio', $lea, $marc, $hugo);
+        $this->scored($project, $lea, EvaluationType::Intra, $marc);
+
+        $otherProfessor = User::factory()->professor()->create();
+        $otherCourse = $this->courseFor($otherProfessor, 'Autre', 'AUT', 'AUT1');
+        $otherProject = Project::create(['course_id' => $otherCourse->id, 'title' => 'Hors']);
+        $mate = User::factory()->create(['name' => 'Paul Hors']);
+        $otherCourse->students()->attach([$zoe->id, $mate->id]);
+        $this->team($otherProject, 'Hors', $zoe, $mate);
+        $this->scored($otherProject, $zoe, EvaluationType::Intra, $mate);
+
+        $scoring = $this->scoringByStudent(
+            $this->actingAs($professor)->get(route('professor.courses.students', $course)),
+        );
+
+        $this->assertSame($this->cell('no_group'), $scoring[$chloe->id]['intra']);
+        $this->assertSame($this->cell('no_group'), $scoring[$chloe->id]['round1']);
+        $this->assertSame($this->cell('no_group'), $scoring[$chloe->id]['round2']);
+        $this->assertSame($this->cell('no_group'), $scoring[$zoe->id]['intra']);
+        $this->assertSame($this->cell('no_group'), $scoring[$carla->id]['intra']);
+        $this->assertSame($this->cell('no_group'), $scoring[$hector->id]['intra']);
+        $this->assertSame($this->cell('no_group'), $scoring[$kim->id]['intra']);
+        $this->assertSame($this->cell('done'), $scoring[$alice->id]['intra']);
+        $this->assertSame($this->cell('no_round'), $scoring[$alice->id]['round1']);
+        $this->assertSame($this->cell('no_round'), $scoring[$alice->id]['round2']);
+        $this->assertSame($this->cell('pending'), $scoring[$bob->id]['intra']);
+        $this->assertSame($this->cell('no_teammates'), $scoring[$nina->id]['intra']);
+        $this->assertSame($this->cell('done'), $scoring[$iris->id]['intra']);
+        $this->assertSame($this->cell('pending'), $scoring[$jules->id]['intra']);
+        $this->assertSame($this->cell('no_teammates'), $scoring[$gaspard->id]['intra']);
+        $this->assertSame($this->cell('pending'), $scoring[$lea->id]['intra']);
+        $this->assertSame($this->cell('pending'), $scoring[$marc->id]['intra']);
+        $this->assertSame($this->cell('pending'), $scoring[$hugo->id]['intra']);
+    }
+
+    public function test_roster_shows_round_roles_without_a_false_not_scored(): void
+    {
+        $professor = User::factory()->professor()->create();
+        $course = $this->courseFor($professor, 'Jeu de rôle', 'JDR', 'JDR1');
+
+        $chloe = User::factory()->create(['name' => 'Chloé Petit']);
+        $alice = User::factory()->create(['name' => 'Alice Bernard']);
+        $bob = User::factory()->create(['name' => 'Bob Martin']);
+        $david = User::factory()->create(['name' => 'David Roux']);
+        $eve = User::factory()->create(['name' => 'Eve Simon']);
+        $felix = User::factory()->create(['name' => 'Félix Adam']);
+        $lea = User::factory()->create(['name' => 'Léa Bernard']);
+        $marc = User::factory()->create(['name' => 'Marc Étudiant']);
+        $hugo = User::factory()->create(['name' => 'Hugo Perrin']);
+        $noa = User::factory()->create(['name' => 'Noa Keller']);
+        $paul = User::factory()->create(['name' => 'Paul Renard']);
+        $oscar = User::factory()->create(['name' => 'Oscar Vidal']);
+        $rita = User::factory()->create(['name' => 'Rita Cohen']);
+        $ines = User::factory()->create(['name' => 'Inès Morel']);
+        $quentin = User::factory()->create(['name' => 'Quentin Guy']);
+        $sophie = User::factory()->create(['name' => 'Sophie Lambert']);
+        $theo = User::factory()->create(['name' => 'Théo Barbier']);
+        $yann = User::factory()->create(['name' => 'Yann Costa']);
+        $sam = User::factory()->create(['name' => 'Sam Vidal']);
+        $tess = User::factory()->create(['name' => 'Tess Vidal']);
+        $wim = User::factory()->create(['name' => 'Wim Vidal']);
+        $course->students()->attach([
+            $chloe->id, $alice->id, $bob->id, $david->id, $eve->id, $felix->id,
+            $lea->id, $marc->id, $hugo->id, $noa->id, $paul->id, $oscar->id,
+            $rita->id, $ines->id, $quentin->id, $sophie->id, $theo->id, $yann->id,
+            $sam->id, $tess->id, $wim->id,
+        ]);
+
+        $alpha = Project::create(['course_id' => $course->id, 'title' => 'Alpha']);
+        $sud = $this->team($alpha, 'Équipe Sud', $alice, $bob);
+        $nord = $this->team($alpha, 'Équipe Nord', $david);
+        $this->team($alpha, 'Public', $eve, $felix);
+        $launched = $this->restitution($alpha, launched: true);
+        $roundOne = $this->pair($launched, 1, $sud, $nord);
+        $roundTwo = $this->pair($launched, 2, $nord, $sud);
+        $this->scored($alpha, $alice, EvaluationType::Consultant, group: $nord, pair: $roundTwo);
+        $this->scored($alpha, $bob, EvaluationType::Direction, group: $nord, pair: $roundOne);
+        $this->scored($alpha, $bob, EvaluationType::Consultant, group: $nord, pair: $roundTwo, status: PeerEvaluationStatus::Pending);
+        $this->scored($alpha, $david, EvaluationType::Consultant, group: $sud, pair: $roundOne);
+
+        $draftProject = Project::create(['course_id' => $course->id, 'title' => 'Brouillon']);
+        $draftConsultants = $this->team($draftProject, 'Brouillon consultants', $lea, $marc);
+        $draftDirection = $this->team($draftProject, 'Brouillon direction', $hugo);
+        $draft = $this->restitution($draftProject, launched: false);
+        $draftPair = $this->pair($draft, 1, $draftConsultants, $draftDirection);
+        $this->scored($draftProject, $lea, EvaluationType::Direction, group: $draftDirection, pair: $draftPair);
+
+        $echo = Project::create(['course_id' => $course->id, 'title' => 'Echo']);
+        $rouge = $this->team($echo, 'Rouge', $noa);
+        $verte = $this->team($echo, 'Verte', $oscar);
+        $echoRound = $this->pair($this->restitution($echo, launched: true), 1, $rouge, $verte);
+        $this->scored($echo, $noa, EvaluationType::Direction, group: $verte, pair: $echoRound);
+
+        $foxtrot = Project::create(['course_id' => $course->id, 'title' => 'Foxtrot']);
+        $bleu = $this->team($foxtrot, 'Bleu', $noa, $paul);
+        $jaune = $this->team($foxtrot, 'Jaune', $rita);
+        $foxtrotRound = $this->pair($this->restitution($foxtrot, launched: true), 1, $jaune, $bleu);
+        $this->scored($foxtrot, $noa, EvaluationType::Intra, $paul);
+        $this->scored($foxtrot, $rita, EvaluationType::Direction, group: $bleu, pair: $foxtrotRound);
+
+        $archives = Project::create(['course_id' => $course->id, 'title' => 'Archives']);
+        $ancienne = $this->team($archives, 'Ancienne', $ines);
+        $actuelle = $this->team($archives, 'Actuelle', $quentin);
+        $autre = $this->team($archives, 'Autre', $sophie);
+        $archivesPlan = $this->restitution($archives, launched: true);
+        $retired = $this->pair($archivesPlan, 1, $ancienne, $autre, live: false);
+        $this->pair($archivesPlan, 1, $actuelle, $autre);
+        $this->scored($archives, $ines, EvaluationType::Direction, group: $autre, pair: $retired);
+
+        $wrongProject = Project::create(['course_id' => $course->id, 'title' => 'Mauvaise grille']);
+        $theoGroup = $this->team($wrongProject, 'Consultants', $theo);
+        $yannGroup = $this->team($wrongProject, 'Direction', $yann);
+        $wrongPair = $this->pair($this->restitution($wrongProject, launched: true), 1, $theoGroup, $yannGroup);
+        $this->scored($wrongProject, $theo, EvaluationType::Consultant, group: $yannGroup, pair: $wrongPair);
+
+        $left = Project::create(['course_id' => $course->id, 'title' => 'Gauche']);
+        $samLeft = $this->team($left, 'Sam consultant', $sam);
+        $tessGroup = $this->team($left, 'Tess direction', $tess);
+        $leftRound = $this->pair($this->restitution($left, launched: true), 1, $samLeft, $tessGroup);
+        $this->scored($left, $sam, EvaluationType::Direction, group: $tessGroup, pair: $leftRound);
+
+        $right = Project::create(['course_id' => $course->id, 'title' => 'Droite']);
+        $samRight = $this->team($right, 'Sam direction', $sam);
+        $wimGroup = $this->team($right, 'Wim consultant', $wim);
+        $rightRound = $this->pair($this->restitution($right, launched: true), 1, $wimGroup, $samRight);
+        $this->scored($right, $sam, EvaluationType::Consultant, group: $wimGroup, pair: $rightRound);
+
+        $lina = User::factory()->create(['name' => 'Lina Hors']);
+        $otherProfessor = User::factory()->professor()->create();
+        $otherCourse = $this->courseFor($otherProfessor, 'Autre', 'AUT', 'AUT2');
+        $otherProject = Project::create(['course_id' => $otherCourse->id, 'title' => 'Hors']);
+        $otherCourse->students()->attach([$chloe->id, $lina->id]);
+        $away = $this->team($otherProject, 'Hors', $chloe);
+        $home = $this->team($otherProject, 'Maison', $lina);
+        $awayRound = $this->pair($this->restitution($otherProject, launched: true), 1, $away, $home);
+        $this->scored($otherProject, $chloe, EvaluationType::Direction, group: $home, pair: $awayRound);
+
+        $response = $this->actingAs($professor)->get(route('professor.courses.students', $course));
+        $scoring = $this->scoringByStudent($response);
+
+        $this->assertSame($this->cell('no_group'), $scoring[$chloe->id]['round1']);
+        $this->assertSame($this->cell('no_group'), $scoring[$chloe->id]['round2']);
+
+        $this->assertSame($this->cell('pending', 'consultant'), $scoring[$alice->id]['round1']);
+        $this->assertSame($this->cell('done', 'direction'), $scoring[$alice->id]['round2']);
+        $this->assertSame($this->cell('done', 'consultant'), $scoring[$bob->id]['round1']);
+        $this->assertSame($this->cell('pending', 'direction'), $scoring[$bob->id]['round2']);
+        $this->assertSame($this->cell('done', 'direction'), $scoring[$david->id]['round1']);
+        $this->assertSame($this->cell('pending', 'consultant'), $scoring[$david->id]['round2']);
+        $this->assertSame($this->cell('no_teammates'), $scoring[$david->id]['intra']);
+
+        $this->assertSame($this->cell('no_role'), $scoring[$eve->id]['round1']);
+        $this->assertSame($this->cell('no_role'), $scoring[$eve->id]['round2']);
+        $this->assertSame($this->cell('no_role'), $scoring[$felix->id]['round1']);
+
+        $this->assertSame($this->cell('no_round'), $scoring[$lea->id]['round1']);
+        $this->assertSame($this->cell('no_round'), $scoring[$lea->id]['round2']);
+        $this->assertSame($this->cell('no_round'), $scoring[$hugo->id]['round1']);
+        $this->assertSame($this->cell('pending'), $scoring[$lea->id]['intra']);
+
+        $this->assertSame($this->cell('done'), $scoring[$noa->id]['intra']);
+        $this->assertSame($this->cell('pending', 'direction'), $scoring[$noa->id]['round1']);
+        $this->assertSame($this->cell('no_round'), $scoring[$noa->id]['round2']);
+        $this->assertSame($this->cell('pending'), $scoring[$paul->id]['intra']);
+        $this->assertSame($this->cell('pending', 'direction'), $scoring[$paul->id]['round1']);
+        $this->assertSame($this->cell('no_round'), $scoring[$paul->id]['round2']);
+        $this->assertSame($this->cell('pending', 'direction'), $scoring[$oscar->id]['round1']);
+        $this->assertSame($this->cell('no_round'), $scoring[$oscar->id]['round2']);
+        $this->assertSame($this->cell('done', 'consultant'), $scoring[$rita->id]['round1']);
+        $this->assertSame($this->cell('no_round'), $scoring[$rita->id]['round2']);
+
+        $this->assertSame($this->cell('no_role'), $scoring[$ines->id]['round1']);
+        $this->assertSame($this->cell('no_round'), $scoring[$ines->id]['round2']);
+        $this->assertSame($this->cell('no_teammates'), $scoring[$ines->id]['intra']);
+
+        $this->assertSame($this->cell('pending', 'consultant'), $scoring[$theo->id]['round1']);
+        $this->assertSame($this->cell('pending', 'direction'), $scoring[$yann->id]['round1']);
+        $this->assertSame($this->cell('done', 'both'), $scoring[$sam->id]['round1']);
+        $this->assertSame($this->cell('no_round'), $scoring[$sam->id]['round2']);
+        $this->assertSame($this->cell('no_teammates'), $scoring[$sam->id]['intra']);
+
+        $grouped = $this->scoringByStudent(
+            $this->actingAs($professor)->get(route('professor.courses.students', [
+                'course' => $course,
+                'sort' => 'group',
+            ])),
+        );
+        $this->assertSame($scoring[$alice->id], $grouped[$alice->id]);
+        $this->assertSame($scoring[$noa->id], $grouped[$noa->id]);
+    }
+
     public function test_roster_labels_exist_in_every_locale(): void
     {
         $keys = [
@@ -649,6 +890,19 @@ class ProfessorCourseStudentsTest extends TestCase
             'Confirmez la suppression du compte.',
             'Cet étudiant a un groupe. Son compte ne peut pas être effacé depuis cette liste.',
             'Compte non effaçable : cet étudiant a un groupe.',
+            'Collègues (intra)',
+            'Noté',
+            'Pas noté',
+            'Noté · :role',
+            'Pas noté · :role',
+            'Pas de groupe',
+            'Pas de collègue',
+            'Pas de manche',
+            'Pas dans ce rôle',
+            'consultant',
+            'direction',
+            'consultant et direction',
+            'Actions',
         ];
 
         foreach (['en', 'it', 'es'] as $locale) {
@@ -756,5 +1010,100 @@ class ProfessorCourseStudentsTest extends TestCase
             'code' => $code,
             'join_code' => $joinCode,
         ]);
+    }
+
+    private function team(Project $project, string $name, User ...$members): Group
+    {
+        $group = Group::create([
+            'project_id' => $project->id,
+            'created_by' => $members[0]->id,
+            'name' => $name,
+        ]);
+
+        foreach ($members as $index => $member) {
+            $group->members()->attach($member->id, ['is_leader' => $index === 0]);
+        }
+
+        return $group;
+    }
+
+    private function restitution(Project $project, bool $launched): RestitutionPlan
+    {
+        return RestitutionPlan::create([
+            'project_id' => $project->id,
+            'status' => $launched ? RestitutionStatus::Launched : RestitutionStatus::Draft,
+            'launched_at' => $launched ? now() : null,
+        ]);
+    }
+
+    private function pair(
+        RestitutionPlan $plan,
+        int $round,
+        Group $consultant,
+        Group $direction,
+        bool $live = true,
+    ): RestitutionPair {
+        return RestitutionPair::create([
+            'restitution_plan_id' => $plan->id,
+            'round' => $round,
+            'active_round' => $live ? $round : null,
+            'consultant_group_id' => $consultant->id,
+            'direction_group_id' => $direction->id,
+            'retired_at' => $live ? null : now(),
+        ]);
+    }
+
+    private function scored(
+        Project $project,
+        User $reviewer,
+        EvaluationType $type,
+        ?User $reviewee = null,
+        ?Group $group = null,
+        ?RestitutionPair $pair = null,
+        PeerEvaluationStatus $status = PeerEvaluationStatus::Completed,
+    ): PeerEvaluation {
+        return PeerEvaluation::query()->create([
+            'project_id' => $project->id,
+            'reviewer_id' => $reviewer->id,
+            'type' => $type,
+            'reviewee_user_id' => $reviewee?->id,
+            'reviewee_group_id' => $group?->id,
+            'restitution_pair_id' => $pair?->id,
+            'status' => $status,
+            'submitted_at' => $status === PeerEvaluationStatus::Completed ? now() : null,
+        ]);
+    }
+
+    /**
+     * @return array{state: string, role: ?string}
+     */
+    private function cell(string $state, ?string $role = null): array
+    {
+        return [
+            'state' => $state,
+            'role' => $role,
+        ];
+    }
+
+    /**
+     * @return array<int, array{
+     *     intra: array{state: string, role: ?string},
+     *     round1: array{state: string, role: ?string},
+     *     round2: array{state: string, role: ?string}
+     * }>
+     */
+    private function scoringByStudent(TestResponse $response): array
+    {
+        $response->assertOk();
+        $page = json_decode(json_encode($response->viewData('page')), true);
+        $this->assertIsArray($page);
+
+        $byId = [];
+
+        foreach ($page['props']['students'] as $student) {
+            $byId[$student['id']] = $student['scoring'];
+        }
+
+        return $byId;
     }
 }

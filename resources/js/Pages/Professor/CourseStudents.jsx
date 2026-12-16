@@ -93,6 +93,113 @@ function StudentGroups({ student, omitGroupId = null, hideMissingBadge = false }
     );
 }
 
+function roleText(role, t) {
+    if (role === 'consultant') {
+        return t('consultant');
+    }
+
+    if (role === 'direction') {
+        return t('direction');
+    }
+
+    if (role === 'both') {
+        return t('consultant et direction');
+    }
+
+    return '';
+}
+
+function scoringText(cell, t) {
+    const role = roleText(cell.role, t);
+
+    if (cell.state === 'done') {
+        return role ? t('Noté · :role', { role }) : t('Noté');
+    }
+
+    if (cell.state === 'pending') {
+        return role ? t('Pas noté · :role', { role }) : t('Pas noté');
+    }
+
+    if (cell.state === 'no_group') {
+        return t('Pas de groupe');
+    }
+
+    if (cell.state === 'no_teammates') {
+        return t('Pas de collègue');
+    }
+
+    if (cell.state === 'no_round') {
+        return t('Pas de manche');
+    }
+
+    if (cell.state === 'no_role') {
+        return t('Pas dans ce rôle');
+    }
+
+    return '';
+}
+
+function ScoringMark({ cell }) {
+    const t = useT();
+    const text = scoringText(cell, t);
+    const tone =
+        cell.state === 'done'
+            ? 'border-cyan bg-cyan text-ink'
+            : cell.state === 'pending'
+              ? 'border-rose bg-rose text-white'
+              : 'border-line bg-surface-container text-on-surface/75';
+
+    return (
+        <span
+            className={`inline-flex items-center gap-1 whitespace-nowrap border px-2 py-1 text-xs font-bold uppercase tracking-wide ${tone}`}
+        >
+            {cell.state === 'done' && <Icon name="check_circle" className="text-sm" filled />}
+            {cell.state === 'pending' && <Icon name="cancel" className="text-sm" filled />}
+            {text}
+        </span>
+    );
+}
+
+function ScoringTable({ courseId, rows, onWrite, omitGroupId = null, hideMissingBadge = false }) {
+    const t = useT();
+
+    return (
+        <div className="relative overflow-x-auto">
+            <table className="w-full min-w-[44rem] text-left text-sm">
+                <thead className="border-b border-line bg-surface-container text-xs font-bold uppercase tracking-wide text-on-surface">
+                    <tr>
+                        <th scope="col" className="px-4 py-3">
+                            {t('Étudiant')}
+                        </th>
+                        <th scope="col" className="px-4 py-3">
+                            {t('Collègues (intra)')}
+                        </th>
+                        <th scope="col" className="px-4 py-3">
+                            {t('Manche :round', { round: 1 })}
+                        </th>
+                        <th scope="col" className="px-4 py-3">
+                            {t('Manche :round', { round: 2 })}
+                        </th>
+                        <th scope="col" aria-label={t('Actions')} className="px-4 py-3" />
+                    </tr>
+                </thead>
+                <tbody className="divide-y divide-line">
+                    {rows.map((student) => (
+                        <StudentRow
+                            key={student.id}
+                            courseId={courseId}
+                            student={student}
+                            onWrite={onWrite}
+                            omitGroupId={omitGroupId}
+                            hideMissingBadge={hideMissingBadge}
+                        />
+                    ))}
+                </tbody>
+            </table>
+        </div>
+    );
+}
+
 function squareControlClass() {
     return 'inline-flex items-center rounded-none border border-on-surface bg-card px-3 py-1.5 text-xs font-bold uppercase tracking-wide text-on-surface hover:bg-ink hover:text-white';
 }
@@ -113,12 +220,8 @@ function StudentRow({ courseId, student, onWrite, omitGroupId = null, hideMissin
     };
 
     return (
-        <div
-            className={`flex flex-wrap items-start justify-between gap-3 px-4 py-3 ${
-                student.grouped ? '' : 'border-l-4 border-rose bg-rose/10'
-            }`}
-        >
-            <div className="min-w-0">
+        <tr className={student.grouped ? '' : 'bg-rose/10'}>
+            <td className={`px-4 py-3 align-top ${student.grouped ? '' : 'border-l-4 border-rose'}`}>
                 <p className="font-medium text-on-surface">{student.name}</p>
                 <p className="text-xs text-on-surface/60">{student.email}</p>
                 <div className="text-sm">
@@ -133,54 +236,65 @@ function StudentRow({ courseId, student, onWrite, omitGroupId = null, hideMissin
                         {t('Compte non effaçable : cet étudiant a un groupe.')}
                     </p>
                 )}
-            </div>
-            <div className="flex flex-wrap gap-2">
-                <button type="button" onClick={() => onWrite(student.id)} className={squareControlClass()}>
-                    {t('Écrire')}
-                </button>
-                {student.deletable && (
-                    <button type="button" onClick={() => setConfirmDelete(true)} className={dangerControlClass()}>
-                        {t('Effacer le compte')}
+            </td>
+            <td className="px-4 py-3 align-top">
+                <ScoringMark cell={student.scoring.intra} />
+            </td>
+            <td className="px-4 py-3 align-top">
+                <ScoringMark cell={student.scoring.round1} />
+            </td>
+            <td className="px-4 py-3 align-top">
+                <ScoringMark cell={student.scoring.round2} />
+            </td>
+            <td className="px-4 py-3 align-top">
+                <div className="flex flex-wrap gap-2">
+                    <button type="button" onClick={() => onWrite(student.id)} className={squareControlClass()}>
+                        {t('Écrire')}
                     </button>
-                )}
-            </div>
-            {student.deletable && (
-                <Modal show={confirmDelete} maxWidth="md" onClose={closeConfirm}>
-                    <div className="p-6">
-                        <h2 className="text-lg font-medium text-on-surface">
-                            {t('Effacer le compte de :name ?', { name: student.name })}
-                        </h2>
-                        <p className="mt-2 text-sm text-on-surface/70">
-                            {t(
-                                'Le compte de :name sera effacé. Cette personne ne pourra plus se connecter.',
-                                { name: student.name },
-                            )}
-                        </p>
-                        <InputError message={remove.errors.confirm} className="mt-2" />
-                        <div className="mt-6 flex justify-end gap-3">
-                            <button type="button" onClick={closeConfirm} className="text-sm text-on-surface/60">
-                                {t('Annuler')}
-                            </button>
-                            <button
-                                type="button"
-                                disabled={remove.processing}
-                                onClick={() =>
-                                    remove.delete(
-                                        route('professor.courses.students.destroy', [courseId, student.id]),
-                                        {
-                                            onSuccess: () => setConfirmDelete(false),
-                                        },
-                                    )
-                                }
-                                className="rounded-studentlink bg-red-700 px-3 py-2 text-sm font-medium text-white disabled:opacity-25"
-                            >
-                                {t('Effacer le compte')}
-                            </button>
+                    {student.deletable && (
+                        <button type="button" onClick={() => setConfirmDelete(true)} className={dangerControlClass()}>
+                            {t('Effacer le compte')}
+                        </button>
+                    )}
+                </div>
+                {student.deletable && (
+                    <Modal show={confirmDelete} maxWidth="md" onClose={closeConfirm}>
+                        <div className="p-6">
+                            <h2 className="text-lg font-medium text-on-surface">
+                                {t('Effacer le compte de :name ?', { name: student.name })}
+                            </h2>
+                            <p className="mt-2 text-sm text-on-surface/70">
+                                {t(
+                                    'Le compte de :name sera effacé. Cette personne ne pourra plus se connecter.',
+                                    { name: student.name },
+                                )}
+                            </p>
+                            <InputError message={remove.errors.confirm} className="mt-2" />
+                            <div className="mt-6 flex justify-end gap-3">
+                                <button type="button" onClick={closeConfirm} className="text-sm text-on-surface/60">
+                                    {t('Annuler')}
+                                </button>
+                                <button
+                                    type="button"
+                                    disabled={remove.processing}
+                                    onClick={() =>
+                                        remove.delete(
+                                            route('professor.courses.students.destroy', [courseId, student.id]),
+                                            {
+                                                onSuccess: () => setConfirmDelete(false),
+                                            },
+                                        )
+                                    }
+                                    className="rounded-studentlink bg-red-700 px-3 py-2 text-sm font-medium text-white disabled:opacity-25"
+                                >
+                                    {t('Effacer le compte')}
+                                </button>
+                            </div>
                         </div>
-                    </div>
-                </Modal>
-            )}
-        </div>
+                    </Modal>
+                )}
+            </td>
+        </tr>
     );
 }
 
@@ -343,15 +457,12 @@ export default function CourseStudents({ course, sort, coverage, groups, student
             </div>
 
             {coverage.total > 0 && sort === 'alpha' && (
-                <div className="divide-y divide-line overflow-hidden rounded-studentlink border border-line bg-card">
-                    {students.map((student) => (
-                        <StudentRow
-                            key={student.id}
-                            courseId={course.id}
-                            student={student}
-                            onWrite={(studentId) => choose('student', '', studentId)}
-                        />
-                    ))}
+                <div className="overflow-hidden rounded-studentlink border border-line bg-card">
+                    <ScoringTable
+                        courseId={course.id}
+                        rows={students}
+                        onWrite={(studentId) => choose('student', '', studentId)}
+                    />
                 </div>
             )}
 
@@ -387,18 +498,13 @@ export default function CourseStudents({ course, sort, coverage, groups, student
                                     </button>
                                 )}
                             </header>
-                            <div className="divide-y divide-line">
-                                {section.student_ids.map((id) => (
-                                    <StudentRow
-                                        key={id}
-                                        courseId={course.id}
-                                        student={byId[id]}
-                                        onWrite={(studentId) => choose('student', '', studentId)}
-                                        omitGroupId={section.ungrouped ? null : section.group_id}
-                                        hideMissingBadge={section.ungrouped}
-                                    />
-                                ))}
-                            </div>
+                            <ScoringTable
+                                courseId={course.id}
+                                rows={section.student_ids.map((id) => byId[id])}
+                                onWrite={(studentId) => choose('student', '', studentId)}
+                                omitGroupId={section.ungrouped ? null : section.group_id}
+                                hideMissingBadge={section.ungrouped}
+                            />
                         </section>
                     ))}
                 </div>
