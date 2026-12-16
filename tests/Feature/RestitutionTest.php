@@ -166,14 +166,43 @@ class RestitutionTest extends TestCase
 
         $plan = RestitutionPlan::query()->where('project_id', $project->id)->firstOrFail();
         $this->assertSame(RestitutionStatus::Launched, $plan->status);
-        $this->assertNotNull($plan->launched_at);
+        $launchedAt = $plan->launched_at?->copy();
+        $this->assertNotNull($launchedAt);
 
         $this->actingAs($professor)
-            ->put(route('professor.restitutions.update', $project), $this->payload($talvence, $orvella))
+            ->post(route('professor.restitutions.launch', $project), $this->payload($talvence, $orvella, [[
+                'pairs' => [[
+                    'consultant_group_id' => $orvella->id,
+                    'direction_group_id' => $alverne->id,
+                ]],
+            ]]))
             ->assertSessionHasErrors('launch');
 
-        $roundOne = $plan->pairs()->where('round', 1)->firstOrFail();
-        $roundTwo = $plan->pairs()->where('round', 2)->firstOrFail();
+        $this->actingAs($professor)
+            ->put(route('professor.restitutions.update', $project), [
+                ...$this->savedCriteria($project),
+                'rounds' => [
+                    ['pairs' => [[
+                        'consultant_group_id' => $talvence->id,
+                        'direction_group_id' => $orvella->id,
+                    ]]],
+                    ['pairs' => [[
+                        'consultant_group_id' => $orvella->id,
+                        'direction_group_id' => $alverne->id,
+                    ]]],
+                ],
+            ])
+            ->assertRedirect(route('professor.restitutions.edit', $project))
+            ->assertSessionHas('success', 'Appariement mis à jour. Les étudiants voient la nouvelle répartition.');
+
+        $plan->refresh();
+        $this->assertSame(RestitutionStatus::Launched, $plan->status);
+        $this->assertTrue($plan->launched_at?->eq($launchedAt));
+
+        $roundOne = $plan->livePairs()->where('round', 1)->firstOrFail();
+        $roundTwo = $plan->livePairs()->where('round', 2)->firstOrFail();
+        $this->assertSame(1, $roundOne->active_round);
+        $this->assertNull($roundOne->retired_at);
 
         $this->actingAs($direction)
             ->get(route('student.restitutions.subject', $roundOne))
@@ -307,6 +336,314 @@ class RestitutionTest extends TestCase
         $this->assertNotSame($talvenceAgain->id, $orvella->id);
     }
 
+    public function test_professor_can_change_pairing_after_launch_without_hiding_scores_that_still_apply(): void
+    {
+        [$professor, $project, $consultant, $direction, $talvence, $orvella, $talvenceAgain, $alverne] = $this->scene();
+
+        $this->actingAs($professor)
+            ->post(route('professor.restitutions.launch', $project), $this->payload($talvence, $orvella, [[
+                'pairs' => [[
+                    'consultant_group_id' => $orvella->id,
+                    'direction_group_id' => $alverne->id,
+                ]],
+            ]]))
+            ->assertRedirect(route('professor.restitutions.edit', $project));
+
+        $plan = RestitutionPlan::query()->where('project_id', $project->id)->firstOrFail();
+        $launchedAt = $plan->launched_at?->copy();
+        $kept = $plan->livePairs()->where('round', 1)->firstOrFail();
+        $broken = $plan->livePairs()->where('round', 2)->firstOrFail();
+
+        $gridA = PeerEvaluation::query()
+            ->where('reviewer_id', $direction->id)
+            ->where('type', EvaluationType::Consultant)
+            ->where('restitution_pair_id', $kept->id)
+            ->firstOrFail();
+        $diagnostic = $gridA->project->rubricFor(EvaluationType::Consultant)->criteria()->firstOrFail();
+        $this->actingAs($direction)
+            ->put(route('student.evaluations.update', $gridA), [
+                'scores' => [$gridA->id => [$diagnostic->id => 4]],
+            ])
+            ->assertRedirect(route('student.evaluations.index'));
+
+        $gridB = PeerEvaluation::query()
+            ->where('reviewer_id', $consultant->id)
+            ->where('type', EvaluationType::Direction)
+            ->where('restitution_pair_id', $kept->id)
+            ->firstOrFail();
+        $role = $gridB->project->rubricFor(EvaluationType::Direction)->criteria()->firstOrFail();
+        $this->actingAs($consultant)
+            ->put(route('student.evaluations.update', $gridB), [
+                'scores' => [$gridB->id => [$role->id => 3]],
+            ])
+            ->assertRedirect(route('student.evaluations.index'));
+
+        $alverneMember = $alverne->members()->first();
+        $brokenGrid = PeerEvaluation::query()
+            ->where('reviewer_id', $alverneMember->id)
+            ->where('type', EvaluationType::Consultant)
+            ->where('restitution_pair_id', $broken->id)
+            ->firstOrFail();
+        $this->actingAs($alverneMember)
+            ->put(route('student.evaluations.update', $brokenGrid), [
+                'scores' => [$brokenGrid->id => [$diagnostic->id => 2]],
+            ])
+            ->assertRedirect(route('student.evaluations.index'));
+
+        $directionOnBrokenPair = PeerEvaluation::query()
+            ->where('reviewer_id', $direction->id)
+            ->where('type', EvaluationType::Direction)
+            ->where('restitution_pair_id', $broken->id)
+            ->firstOrFail();
+        $this->actingAs($direction)
+            ->put(route('student.evaluations.update', $directionOnBrokenPair), [
+                'scores' => [$directionOnBrokenPair->id => [$role->id => 1]],
+            ])
+            ->assertRedirect(route('student.evaluations.index'));
+
+        $criteria = $this->savedCriteria($project);
+
+        $this->actingAs($professor)
+            ->put(route('professor.restitutions.update', $project), [
+                ...$criteria,
+                'consultant_criteria' => [['id' => $diagnostic->id, 'label' => 'Autre diagnostic']],
+                'rounds' => [
+                    ['pairs' => [[
+                        'consultant_group_id' => $talvence->id,
+                        'direction_group_id' => $orvella->id,
+                    ]]],
+                    ['pairs' => [[
+                        'consultant_group_id' => $orvella->id,
+                        'direction_group_id' => $alverne->id,
+                    ]]],
+                ],
+            ])
+            ->assertSessionHasErrors('consultant_criteria');
+        $this->assertSame('Diagnostic', $diagnostic->refresh()->label);
+
+        $this->actingAs($professor)
+            ->put(route('professor.restitutions.update', $project), [
+                ...$criteria,
+                'rounds' => [],
+            ])
+            ->assertSessionHasErrors('rounds');
+
+        $this->actingAs($professor)
+            ->put(route('professor.restitutions.update', $project), [
+                ...$criteria,
+                'rounds' => [
+                    ['pairs' => [[
+                        'consultant_group_id' => $orvella->id,
+                        'direction_group_id' => $alverne->id,
+                    ]]],
+                    ['pairs' => [[
+                        'consultant_group_id' => $talvence->id,
+                        'direction_group_id' => $orvella->id,
+                    ]]],
+                ],
+            ])
+            ->assertRedirect(route('professor.restitutions.edit', $project));
+
+        $kept->refresh();
+        $broken->refresh();
+        $plan->refresh();
+        $this->assertSame(RestitutionStatus::Launched, $plan->status);
+        $this->assertTrue($plan->launched_at?->eq($launchedAt));
+        $this->assertSame(2, $kept->round);
+        $this->assertSame(2, $kept->active_round);
+        $this->assertNull($kept->retired_at);
+        $this->assertSame(1, $broken->round);
+        $this->assertSame(1, $broken->active_round);
+        $this->assertNull($broken->retired_at);
+        $this->assertSame(4, $gridA->scores()->firstOrFail()->score);
+        $this->assertSame(2, $brokenGrid->scores()->firstOrFail()->score);
+
+        $this->actingAs($direction)
+            ->get(route('student.evaluations.show', $gridA))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('evaluation.round', 2)
+                ->where('evaluation.subject.name', 'Talvence.pdf')
+            );
+
+        $this->actingAs($direction)
+            ->get(route('student.restitutions.subject', $kept))
+            ->assertOk()
+            ->assertDownload('Talvence.pdf');
+
+        $sameCase = $talvenceAgain->members()->first();
+        $this->actingAs($professor)
+            ->put(route('professor.restitutions.update', $project), [
+                ...$criteria,
+                'rounds' => [
+                    ['pairs' => [[
+                        'consultant_group_id' => $talvenceAgain->id,
+                        'direction_group_id' => $alverne->id,
+                    ]]],
+                    ['pairs' => [[
+                        'consultant_group_id' => $talvence->id,
+                        'direction_group_id' => $orvella->id,
+                    ]]],
+                ],
+            ])
+            ->assertRedirect(route('professor.restitutions.edit', $project));
+
+        $kept->refresh();
+        $broken->refresh();
+        $plan->refresh();
+        $this->assertTrue($plan->launched_at?->eq($launchedAt));
+        $this->assertNull($kept->retired_at);
+        $this->assertSame(2, $kept->round);
+        $this->assertNotNull($broken->retired_at);
+        $this->assertNull($broken->active_round);
+        $this->assertSame($kept->id, $gridA->refresh()->restitution_pair_id);
+        $this->assertSame($broken->id, $brokenGrid->refresh()->restitution_pair_id);
+        $this->assertSame(4, $gridA->scores()->firstOrFail()->score);
+        $this->assertSame(3, $gridB->scores()->firstOrFail()->score);
+        $this->assertSame(2, $brokenGrid->scores()->firstOrFail()->score);
+        $this->assertSame(1, $directionOnBrokenPair->scores()->firstOrFail()->score);
+        $this->assertSame(1, $plan->pairs()->whereNotNull('retired_at')->count());
+        $this->assertSame(2, $plan->livePairs()->count());
+
+        $replacement = $plan->livePairs()
+            ->where('consultant_group_id', $talvenceAgain->id)
+            ->where('direction_group_id', $alverne->id)
+            ->firstOrFail();
+        $this->assertNotSame($broken->id, $replacement->id);
+
+        $this->actingAs($professor)
+            ->get(route('professor.restitutions.edit', $project))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Professor/Restitutions/Edit')
+                ->where('project.launched', true)
+                ->where('rounds', [
+                    ['pairs' => [[
+                        'consultant_group_id' => $talvenceAgain->id,
+                        'direction_group_id' => $alverne->id,
+                    ]]],
+                    ['pairs' => [[
+                        'consultant_group_id' => $talvence->id,
+                        'direction_group_id' => $orvella->id,
+                    ]]],
+                ])
+                ->where('consultant_criteria.0.label', 'Diagnostic')
+            );
+
+        $this->actingAs($direction)
+            ->get(route('student.evaluations.index'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('completed', fn ($completed) => collect($completed)->pluck('id')->contains($gridA->id)
+                    && collect($completed)->contains(fn ($row) => $row['id'] === $gridA->id && $row['round'] === 2))
+                ->where('completed', fn ($completed) => collect($completed)->pluck('id')->doesntContain($directionOnBrokenPair->id))
+                ->where('pending', fn ($pending) => collect($pending)->pluck('id')->doesntContain($directionOnBrokenPair->id))
+            );
+
+        $this->actingAs($direction)
+            ->get(route('student.evaluations.show', $directionOnBrokenPair))
+            ->assertForbidden();
+        $this->actingAs($direction)
+            ->put(route('student.evaluations.update', $directionOnBrokenPair), [
+                'scores' => [$directionOnBrokenPair->id => [$role->id => 4]],
+            ])
+            ->assertForbidden();
+        $this->assertSame(1, $directionOnBrokenPair->scores()->firstOrFail()->score);
+
+        $this->actingAs($alverneMember)
+            ->get(route('student.restitutions.subject', $broken))
+            ->assertForbidden();
+        $this->actingAs($alverneMember)
+            ->get(route('student.evaluations.index'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('completed', fn ($completed) => collect($completed)->pluck('id')->doesntContain($brokenGrid->id))
+                ->where('pending', fn ($pending) => collect($pending)->pluck('id')->doesntContain($brokenGrid->id))
+            );
+
+        $this->assertDatabaseHas('peer_evaluations', [
+            'reviewer_id' => $alverneMember->id,
+            'type' => EvaluationType::Consultant->value,
+            'restitution_pair_id' => $replacement->id,
+            'reviewee_group_id' => $talvenceAgain->id,
+            'status' => PeerEvaluationStatus::Pending->value,
+        ]);
+        $this->assertDatabaseHas('peer_evaluations', [
+            'reviewer_id' => $sameCase->id,
+            'type' => EvaluationType::Direction->value,
+            'restitution_pair_id' => $replacement->id,
+            'reviewee_group_id' => $alverne->id,
+        ]);
+
+        $this->actingAs($alverneMember)
+            ->get(route('student.restitutions.subject', $replacement))
+            ->assertOk()
+            ->assertDownload('Talvence.pdf');
+
+        $csv = $this->actingAs($professor)
+            ->get(route('professor.grades.export', $project))
+            ->assertOk()
+            ->streamedContent();
+        $this->assertStringContainsString('Manche 2 · Talvence 1', $csv);
+        $this->assertStringContainsString('Dominique', $csv);
+        $this->assertStringNotContainsString('Alex', $csv);
+
+        $this->actingAs($professor)
+            ->put(route('professor.restitutions.update', $project), [
+                ...$criteria,
+                'rounds' => [
+                    ['pairs' => [[
+                        'consultant_group_id' => $orvella->id,
+                        'direction_group_id' => $alverne->id,
+                    ]]],
+                    ['pairs' => [[
+                        'consultant_group_id' => $talvence->id,
+                        'direction_group_id' => $orvella->id,
+                    ]]],
+                ],
+            ])
+            ->assertRedirect(route('professor.restitutions.edit', $project));
+
+        $broken->refresh();
+        $this->assertNull($broken->retired_at);
+        $this->assertSame(1, $broken->round);
+        $this->assertSame($broken->id, $brokenGrid->refresh()->restitution_pair_id);
+        $this->assertSame(2, $brokenGrid->scores()->firstOrFail()->score);
+
+        $this->actingAs($alverneMember)
+            ->get(route('student.evaluations.show', $brokenGrid))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page->where('evaluation.round', 1));
+
+        $csv = $this->actingAs($professor)
+            ->get(route('professor.grades.export', $project))
+            ->assertOk()
+            ->streamedContent();
+        $this->assertStringContainsString('Alex', $csv);
+        $this->assertStringContainsString('Manche 1 · Orvella 1', $csv);
+    }
+
+    public function test_restitution_pairing_strings_exist_in_every_locale(): void
+    {
+        foreach (['en', 'it', 'es'] as $locale) {
+            $translations = json_decode((string) file_get_contents(lang_path($locale.'.json')), true);
+
+            $this->assertIsArray($translations);
+            foreach ([
+                'Restitution lancée le :date. Les étudiants voient leur rôle. Vous pouvez modifier quelle équipe consultante est appariée avec quelle équipe direction. Les grilles A et B restent figées. La grille intra-groupe reste modifiable.',
+                'Une paire qui reste ensemble conserve ses notes, même si elle change de manche. Si vous séparez les deux équipes, cette paire sort de la restitution en cours : les notes déjà saisies restent en historique et ne s\'affichent plus.',
+                'Le lancement montre à chaque équipe son rôle. La direction peut alors télécharger le sujet des consultants. Ensuite, les étudiants continuent de voir la restitution. Vous pourrez encore modifier l\'appariement. Les grilles A et B resteront figées.',
+                'Appariement mis à jour. Les étudiants voient la nouvelle répartition.',
+                'Les grilles A et B restent figées après le lancement.',
+                'Gardez au moins une paire : les étudiants voient déjà la restitution.',
+                'Cette paire ne fait plus partie de la restitution.',
+            ] as $key) {
+                $this->assertArrayHasKey($key, $translations, $locale);
+                $this->assertNotSame('', $translations[$key], $locale);
+            }
+        }
+    }
+
     /**
      * @return array{0: User, 1: Project, 2: User, 3: User, 4: Group, 5: Group, 6: Group, 7: Group, 8: User, 9: RubricCriterion}
      */
@@ -380,6 +717,32 @@ class RestitutionTest extends TestCase
         }
 
         return $group;
+    }
+
+    /**
+     * @return array{consultant_criteria: list<array{id: int, label: string}>, direction_criteria: list<array{id: int, label: string}>}
+     */
+    private function savedCriteria(Project $project): array
+    {
+        $project->unsetRelation('rubrics');
+        $project->load('rubrics.criteria');
+
+        $map = function (RubricKind $kind) use ($project): array {
+            $rubric = $project->rubrics->first(fn (Rubric $item) => $item->kind === $kind);
+
+            return $rubric->criteria
+                ->map(fn (RubricCriterion $criterion) => [
+                    'id' => $criterion->id,
+                    'label' => $criterion->label,
+                ])
+                ->values()
+                ->all();
+        };
+
+        return [
+            'consultant_criteria' => $map(RubricKind::Consultant),
+            'direction_criteria' => $map(RubricKind::Direction),
+        ];
     }
 
     /**

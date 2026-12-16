@@ -15,8 +15,8 @@ class PeerEvaluationSyncService
     {
         $project->load([
             'groups.members',
-            'restitutionPlan.pairs.consultantGroup.members',
-            'restitutionPlan.pairs.directionGroup.members',
+            'restitutionPlan.livePairs.consultantGroup.members',
+            'restitutionPlan.livePairs.directionGroup.members',
         ]);
 
         $groups = $project->groups;
@@ -101,7 +101,7 @@ class PeerEvaluationSyncService
             return;
         }
 
-        foreach ($plan->pairs as $pair) {
+        foreach ($plan->livePairs as $pair) {
             foreach ($pair->directionGroup?->members ?? [] as $reviewer) {
                 PeerEvaluation::firstOrCreate(
                     [

@@ -10,9 +10,23 @@ class RestitutionPair extends Model
     protected $fillable = [
         'restitution_plan_id',
         'round',
+        'active_round',
         'consultant_group_id',
         'direction_group_id',
+        'retired_at',
     ];
+
+    protected function casts(): array
+    {
+        return [
+            'retired_at' => 'datetime',
+        ];
+    }
+
+    public function isLive(): bool
+    {
+        return $this->retired_at === null;
+    }
 
     public function plan(): BelongsTo
     {

@@ -38,6 +38,11 @@ class RestitutionPlan extends Model
         return $this->hasMany(RestitutionPair::class)->orderBy('round')->orderBy('id');
     }
 
+    public function livePairs(): HasMany
+    {
+        return $this->pairs()->whereNull('retired_at');
+    }
+
     /**
      * @param  iterable<int>  $groupIds
      */

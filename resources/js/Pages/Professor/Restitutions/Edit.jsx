@@ -35,7 +35,7 @@ export default function Edit({
         direction_criteria: directionCriteria,
     });
 
-    const locked = project.launched;
+    const launched = project.launched;
     const distinctSubjects = new Set(
         groups.filter((group) => group.subject_key).map((group) => group.subject_key),
     ).size;
@@ -107,10 +107,6 @@ export default function Edit({
     const submit = (event) => {
         event.preventDefault();
 
-        if (locked) {
-            return;
-        }
-
         put(route('professor.restitutions.update', project.id));
     };
 
@@ -128,21 +124,26 @@ export default function Edit({
             <p className="mb-2 text-sm text-on-surface/60">
                 {project.course} · {project.title}
             </p>
-            {!locked && (
+            {!launched && (
                 <p className="mb-6 max-w-2xl text-sm text-on-surface/80">
                     {t('Préparez les manches, puis lancez. Tant que la restitution n\'est pas lancée, les étudiants ne voient ni l\'appariement, ni le sujet de l\'autre équipe.')}
                 </p>
             )}
-            {!locked && (
+            {!launched && (
                 <p className="mb-6 max-w-2xl border-l-4 border-secondary pl-3 text-sm text-on-surface/80">
                     {t('Enregistrer retire l\'évaluation inter-groupe automatique de ce projet. L\'évaluation entre coéquipiers reste sur la grille intra-groupe.')}
                 </p>
             )}
-            {locked && (
-                <p className="mb-6 max-w-2xl border-l-4 border-tertiary pl-3 text-sm text-on-surface/80">
-                    {t('Restitution lancée le :date. Les équipes voient leur rôle. La grille intra-groupe reste modifiable.', {
+            {launched && (
+                <p className="mb-4 max-w-2xl border-l-4 border-tertiary pl-3 text-sm text-on-surface/80">
+                    {t('Restitution lancée le :date. Les étudiants voient leur rôle. Vous pouvez modifier quelle équipe consultante est appariée avec quelle équipe direction. Les grilles A et B restent figées. La grille intra-groupe reste modifiable.', {
                         date: project.launched_at,
                     })}
+                </p>
+            )}
+            {launched && (
+                <p className="mb-6 max-w-2xl border-l-4 border-secondary pl-3 text-sm text-on-surface/80">
+                    {t('Une paire qui reste ensemble conserve ses notes, même si elle change de manche. Si vous séparez les deux équipes, cette paire sort de la restitution en cours : les notes déjà saisies restent en historique et ne s\'affichent plus.')}
                 </p>
             )}
 
@@ -169,7 +170,7 @@ export default function Edit({
                     text={t('L\'équipe direction note la prestation consultante, de 1 à 4.')}
                     criteria={data.consultant_criteria}
                     error={errorText(errors.consultant_criteria)}
-                    locked={locked}
+                    locked={launched}
                     onChange={(index, label) => updateCriterion('consultant_criteria', index, label)}
                     onAdd={() => addCriterion('consultant_criteria')}
                     onRemove={(index) => removeCriterion('consultant_criteria', index)}
@@ -179,7 +180,7 @@ export default function Edit({
                     text={t('L\'équipe consultante note le jeu de la direction, de 1 à 4.')}
                     criteria={data.direction_criteria}
                     error={errorText(errors.direction_criteria)}
-                    locked={locked}
+                    locked={launched}
                     onChange={(index, label) => updateCriterion('direction_criteria', index, label)}
                     onAdd={() => addCriterion('direction_criteria')}
                     onRemove={(index) => removeCriterion('direction_criteria', index)}
@@ -189,15 +190,13 @@ export default function Edit({
             <form onSubmit={submit} className="max-w-3xl space-y-6">
                 <div className="flex items-end justify-between gap-3">
                     <h2 className="font-semibold text-on-surface">{t('Appariement')}</h2>
-                    {!locked && (
-                        <button
-                            type="button"
-                            onClick={addRound}
-                            className="text-sm font-semibold text-on-surface underline decoration-rose underline-offset-2"
-                        >
-                            {t('Ajouter une manche')}
-                        </button>
-                    )}
+                    <button
+                        type="button"
+                        onClick={addRound}
+                        className="text-sm font-semibold text-on-surface underline decoration-rose underline-offset-2"
+                    >
+                        {t('Ajouter une manche')}
+                    </button>
                 </div>
 
                 {groups.length < 2 && (
@@ -220,7 +219,7 @@ export default function Edit({
                             <h3 className="font-medium text-on-surface">
                                 {t('Manche :round', { round: roundIndex + 1 })}
                             </h3>
-                            {!locked && data.rounds.length > 1 && (
+                            {data.rounds.length > 1 && (
                                 <button
                                     type="button"
                                     onClick={() => removeRound(roundIndex)}
@@ -240,7 +239,6 @@ export default function Edit({
                                     label={t('Équipe consultante')}
                                     value={pair.consultant_group_id}
                                     groups={groups}
-                                    disabled={locked}
                                     onChange={(value) =>
                                         updatePair(roundIndex, pairIndex, 'consultant_group_id', value)
                                     }
@@ -249,43 +247,38 @@ export default function Edit({
                                     label={t('Équipe direction')}
                                     value={pair.direction_group_id}
                                     groups={groups}
-                                    disabled={locked}
                                     onChange={(value) =>
                                         updatePair(roundIndex, pairIndex, 'direction_group_id', value)
                                     }
                                 />
-                                {!locked && (
-                                    <button
-                                        type="button"
-                                        onClick={() => removePair(roundIndex, pairIndex)}
-                                        className="self-end pb-2 text-sm text-red-600"
-                                    >
-                                        {t('Retirer la paire')}
-                                    </button>
-                                )}
+                                <button
+                                    type="button"
+                                    onClick={() => removePair(roundIndex, pairIndex)}
+                                    className="self-end pb-2 text-sm text-red-600"
+                                >
+                                    {t('Retirer la paire')}
+                                </button>
                             </div>
                         ))}
 
-                        {!locked && (
-                            <button
-                                type="button"
-                                onClick={() => addPair(roundIndex)}
-                                className="text-sm font-semibold text-on-surface underline decoration-rose underline-offset-2"
-                            >
-                                {t('Ajouter une paire')}
-                            </button>
-                        )}
+                        <button
+                            type="button"
+                            onClick={() => addPair(roundIndex)}
+                            className="text-sm font-semibold text-on-surface underline decoration-rose underline-offset-2"
+                        >
+                            {t('Ajouter une paire')}
+                        </button>
                     </section>
                 ))}
 
                 <InputError message={errorText(errors.rounds)} />
                 <InputError message={errorText(errors.launch)} />
 
-                {!locked && (
-                    <div className="flex flex-wrap gap-3">
-                        <PrimaryButton disabled={processing}>
-                            {t('Enregistrer l\'appariement')}
-                        </PrimaryButton>
+                <div className="flex flex-wrap gap-3">
+                    <PrimaryButton disabled={processing}>
+                        {t('Enregistrer l\'appariement')}
+                    </PrimaryButton>
+                    {!launched && (
                         <button
                             type="button"
                             onClick={() => setConfirmLaunch(true)}
@@ -294,32 +287,23 @@ export default function Edit({
                         >
                             {t('Lancer la restitution')}
                         </button>
-                        <Link
-                            href={route('dashboard')}
-                            className="inline-flex items-center rounded-studentlink border border-line px-4 py-2 text-sm text-on-surface"
-                        >
-                            {t('Annuler')}
-                        </Link>
-                    </div>
-                )}
-
-                {locked && (
+                    )}
                     <Link
                         href={route('dashboard')}
                         className="inline-flex items-center rounded-studentlink border border-line px-4 py-2 text-sm text-on-surface"
                     >
-                        {t('Retour')}
+                        {launched ? t('Retour') : t('Annuler')}
                     </Link>
-                )}
+                </div>
             </form>
 
-            <Modal show={confirmLaunch && !locked} maxWidth="md" onClose={() => setConfirmLaunch(false)}>
+            <Modal show={confirmLaunch && !launched} maxWidth="md" onClose={() => setConfirmLaunch(false)}>
                 <div className="p-6">
                     <h2 className="text-lg font-medium text-on-surface">
                         {t('Lancer la restitution')}
                     </h2>
                     <p className="mt-2 text-sm text-on-surface/70">
-                        {t('Le lancement montre à chaque équipe son rôle. La direction peut alors télécharger le sujet des consultants. Cette étape ne se défait pas.')}
+                        {t('Le lancement montre à chaque équipe son rôle. La direction peut alors télécharger le sujet des consultants. Ensuite, les étudiants continuent de voir la restitution. Vous pourrez encore modifier l\'appariement. Les grilles A et B resteront figées.')}
                     </p>
                     <InputError message={errorText(errors.launch) || errorText(errors.rounds)} className="mt-2" />
                     <div className="mt-6 flex justify-end gap-3">
