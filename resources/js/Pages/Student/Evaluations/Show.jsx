@@ -221,6 +221,12 @@ export default function Show({ evaluation }) {
                 </p>
             )}
 
+            {evaluation.redo_authorized && (
+                <p className="mb-4 border-l-4 border-cyan pl-3 text-sm font-medium text-on-surface">
+                    {t('Votre professeur vous autorise à modifier cette notation déjà envoyée.')}
+                </p>
+            )}
+
             {isInter && targets.some((target) => target.deliverable) && (
                 <section className="mb-6 space-y-4">
                     {targets.map((target) => (

@@ -19,6 +19,7 @@ class PeerEvaluation extends Model
         'restitution_pair_id',
         'status',
         'submitted_at',
+        'redo_authorized_at',
     ];
 
     protected function casts(): array
@@ -27,12 +28,27 @@ class PeerEvaluation extends Model
             'type' => EvaluationType::class,
             'status' => PeerEvaluationStatus::class,
             'submitted_at' => 'datetime',
+            'redo_authorized_at' => 'datetime',
         ];
     }
 
     public function isPending(): bool
     {
         return $this->status === PeerEvaluationStatus::Pending;
+    }
+
+    public function redoIsAuthorized(): bool
+    {
+        return $this->redo_authorized_at !== null;
+    }
+
+    /**
+     * A student may change scores while the evaluation is still open,
+     * or when the professor has authorized a redo of a submitted one.
+     */
+    public function isEditable(): bool
+    {
+        return $this->isPending() || $this->redoIsAuthorized();
     }
 
     public function project(): BelongsTo

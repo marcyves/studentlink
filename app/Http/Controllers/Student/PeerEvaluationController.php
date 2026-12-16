@@ -142,7 +142,7 @@ class PeerEvaluationController extends Controller
 
         $set = $this->evaluationSet($evaluation, $context);
 
-        if ($set->isEmpty() || $set->every(fn (PeerEvaluation $item) => ! $item->isPending())) {
+        if ($set->isEmpty() || $set->every(fn (PeerEvaluation $item) => ! $item->isEditable())) {
             return back()->with('success', __('Cette évaluation est déjà enregistrée.'));
         }
 
@@ -154,10 +154,10 @@ class PeerEvaluationController extends Controller
             abort(422, __('Aucune grille de notation configurée pour ce projet.'));
         }
 
-        $pending = $set->filter(fn (PeerEvaluation $item) => $item->isPending())->values();
+        $editable = $set->filter(fn (PeerEvaluation $item) => $item->isEditable())->values();
         $rules = ['scores' => ['required', 'array']];
 
-        foreach ($pending as $item) {
+        foreach ($editable as $item) {
             $rules["scores.{$item->id}"] = ['required', 'array'];
 
             foreach ($criteria as $criterion) {
@@ -172,14 +172,14 @@ class PeerEvaluationController extends Controller
 
         $validator = Validator::make($request->all(), $rules);
 
-        $validator->after(function ($validator) use ($pending, $set, $criteria, $pointsToDistribute): void {
+        $validator->after(function ($validator) use ($editable, $set, $criteria, $pointsToDistribute): void {
             if ($validator->errors()->isNotEmpty()) {
                 return;
             }
 
             $given = collect(array_keys($validator->getData()['scores'] ?? []))
                 ->map(fn ($id) => (int) $id);
-            $allowed = $pending->pluck('id');
+            $allowed = $editable->pluck('id');
 
             if ($given->diff($allowed)->isNotEmpty() || $allowed->diff($given)->isNotEmpty()) {
                 $validator->errors()->add(
@@ -190,7 +190,7 @@ class PeerEvaluationController extends Controller
                 return;
             }
 
-            $completed = $set->reject(fn (PeerEvaluation $item) => $item->isPending());
+            $locked = $set->reject(fn (PeerEvaluation $item) => $item->isEditable());
             $scores = $validator->getData()['scores'];
 
             foreach ($criteria as $criterion) {
@@ -199,11 +199,11 @@ class PeerEvaluationController extends Controller
                     (int) $criterion->max_score,
                     $pointsToDistribute,
                 );
-                $sum = $completed->sum(function (PeerEvaluation $item) use ($criterion) {
+                $sum = $locked->sum(function (PeerEvaluation $item) use ($criterion) {
                     return (int) ($item->scores->firstWhere('rubric_criterion_id', $criterion->id)?->score ?? 0);
                 });
 
-                foreach ($pending as $item) {
+                foreach ($editable as $item) {
                     $sum += (int) $scores[$item->id][$criterion->id];
                 }
 
@@ -221,8 +221,8 @@ class PeerEvaluationController extends Controller
 
         $validated = $validator->validate();
 
-        DB::transaction(function () use ($pending, $criteria, $validated) {
-            foreach ($pending as $item) {
+        DB::transaction(function () use ($editable, $criteria, $validated) {
+            foreach ($editable as $item) {
                 foreach ($criteria as $criterion) {
                     $item->scores()->updateOrCreate(
                         ['rubric_criterion_id' => $criterion->id],
@@ -233,6 +233,7 @@ class PeerEvaluationController extends Controller
                 $item->update([
                     'status' => PeerEvaluationStatus::Completed,
                     'submitted_at' => now(),
+                    'redo_authorized_at' => null,
                 ]);
             }
         });
@@ -449,10 +450,14 @@ class PeerEvaluationController extends Controller
                 : $evaluation['project']['id'].'-'.$evaluation['type'])
             ->map(function (Collection $items) {
                 $first = $items->first();
-                $entry = $items->firstWhere('status', PeerEvaluationStatus::Pending->value) ?? $first;
-                $completed = $items->every(
-                    fn (array $evaluation) => $evaluation['status'] === PeerEvaluationStatus::Completed->value,
+                $entry = $items->firstWhere('status', PeerEvaluationStatus::Pending->value)
+                    ?? $items->firstWhere('redo_authorized', true)
+                    ?? $first;
+                $open = $items->contains(
+                    fn (array $evaluation) => $evaluation['status'] === PeerEvaluationStatus::Pending->value
+                        || ($evaluation['redo_authorized'] ?? false),
                 );
+                $redo = $items->contains(fn (array $evaluation) => $evaluation['redo_authorized'] ?? false);
 
                 return [
                     'id' => $entry['id'],
@@ -461,12 +466,18 @@ class PeerEvaluationController extends Controller
                     'mode' => $first['mode'],
                     'round' => $first['round'],
                     'reviewer_role' => $first['reviewer_role'],
-                    'status' => $completed
-                        ? PeerEvaluationStatus::Completed->value
-                        : PeerEvaluationStatus::Pending->value,
-                    'status_label' => $completed
-                        ? PeerEvaluationStatus::Completed->label()
-                        : PeerEvaluationStatus::Pending->label(),
+                    'status' => $open
+                        ? PeerEvaluationStatus::Pending->value
+                        : PeerEvaluationStatus::Completed->value,
+                    'status_label' => $open
+                        ? ($redo && $items->every(
+                            fn (array $evaluation) => ($evaluation['redo_authorized'] ?? false)
+                                || $evaluation['status'] === PeerEvaluationStatus::Completed->value,
+                        )
+                            ? __('À modifier')
+                            : PeerEvaluationStatus::Pending->label())
+                        : PeerEvaluationStatus::Completed->label(),
+                    'redo_authorized' => $redo,
                     'project' => $first['project'],
                     'targets' => $items->pluck('target_label')->filter()->values(),
                     'target_count' => $items->count(),
@@ -496,6 +507,7 @@ class PeerEvaluationController extends Controller
             'reviewer_role' => $evaluation->type->reviewerRole(),
             'status' => $evaluation->status->value,
             'status_label' => $evaluation->status->label(),
+            'redo_authorized' => $evaluation->redoIsAuthorized(),
             'target_label' => $this->targetLabel($evaluation),
             'excluded_groups' => array_values($excludedGroups),
             'project' => [
@@ -512,7 +524,9 @@ class PeerEvaluationController extends Controller
             $existingScores = $evaluation->scores->keyBy('rubric_criterion_id');
             $targetCount = $set->count();
             $pointsToDistribute = $this->pointsToDistribute($evaluation);
+            $setHasRedo = $set->contains(fn (PeerEvaluation $item) => $item->redoIsAuthorized());
 
+            $data['redo_authorized'] = $setHasRedo;
             $data['criteria'] = $criteria->map(fn ($criterion) => [
                 'id' => $criterion->id,
                 'label' => $criterion->label,
@@ -530,7 +544,8 @@ class PeerEvaluationController extends Controller
                 'id' => $item->id,
                 'label' => $this->targetLabel($item),
                 'status' => $item->status->value,
-                'read_only' => ! $item->isPending(),
+                'read_only' => ! $item->isEditable(),
+                'redo_authorized' => $item->redoIsAuthorized(),
                 'scores' => $criteria->mapWithKeys(fn ($criterion) => [
                     $criterion->id => (int) ($item->scores->firstWhere('rubric_criterion_id', $criterion->id)?->score ?? 0),
                 ])->all(),
