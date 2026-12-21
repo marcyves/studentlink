@@ -208,6 +208,111 @@ function dangerControlClass() {
     return 'inline-flex items-center rounded-none border border-rose bg-card px-3 py-1.5 text-xs font-bold uppercase tracking-wide text-rose hover:bg-rose hover:text-white';
 }
 
+function kindLabel(kind, t) {
+    return kind === 'inter' ? t('inter') : t('intra');
+}
+
+function RedoActions({ courseId, student }) {
+    const t = useT();
+    const redo = useForm({ kind: 'intra', confirm: true });
+    const [confirmKind, setConfirmKind] = useState(null);
+    const flags = student.redo ?? {
+        intra: { can_authorize: false, authorized: false },
+        inter: { can_authorize: false, authorized: false },
+    };
+
+    const closeConfirm = () => {
+        if (!redo.processing) {
+            setConfirmKind(null);
+        }
+    };
+
+    const openConfirm = (kind) => {
+        redo.setData({ kind, confirm: true });
+        redo.clearErrors();
+        setConfirmKind(kind);
+    };
+
+    const submit = () => {
+        if (!confirmKind) {
+            return;
+        }
+
+        redo.setData({ kind: confirmKind, confirm: true });
+        redo.post(route('professor.courses.students.redo', [courseId, student.id]), {
+            preserveScroll: true,
+            onSuccess: () => setConfirmKind(null),
+        });
+    };
+
+    const showIntra = flags.intra.can_authorize || flags.intra.authorized;
+    const showInter = flags.inter.can_authorize || flags.inter.authorized;
+
+    if (!showIntra && !showInter) {
+        return null;
+    }
+
+    return (
+        <div className="mt-2 space-y-2">
+            {flags.intra.authorized && (
+                <span className="inline-flex border border-cyan bg-cyan/20 px-2 py-1 text-xs font-bold uppercase tracking-wide text-ink">
+                    {t('Refaire l\'intra autorisé')}
+                </span>
+            )}
+            {flags.inter.authorized && (
+                <span className="inline-flex border border-cyan bg-cyan/20 px-2 py-1 text-xs font-bold uppercase tracking-wide text-ink">
+                    {t('Refaire l\'inter autorisé')}
+                </span>
+            )}
+            <div className="flex flex-wrap gap-2">
+                {flags.intra.can_authorize && (
+                    <button type="button" onClick={() => openConfirm('intra')} className={squareControlClass()}>
+                        {t('Autoriser à refaire l\'intra')}
+                    </button>
+                )}
+                {flags.inter.can_authorize && (
+                    <button type="button" onClick={() => openConfirm('inter')} className={squareControlClass()}>
+                        {t('Autoriser à refaire l\'inter')}
+                    </button>
+                )}
+            </div>
+            <Modal show={confirmKind !== null} maxWidth="md" onClose={closeConfirm}>
+                <div className="p-6">
+                    <h2 className="text-lg font-medium text-on-surface">
+                        {t('Autoriser :name à refaire :kind ?', {
+                            name: student.name,
+                            kind: kindLabel(confirmKind, t),
+                        })}
+                    </h2>
+                    <p className="mt-2 text-sm text-on-surface/70">
+                        {t(
+                            ':name pourra modifier et renvoyer sa notation :kind déjà envoyée. Les notes actuelles restent valables jusqu\'au nouvel envoi.',
+                            {
+                                name: student.name,
+                                kind: kindLabel(confirmKind, t),
+                            },
+                        )}
+                    </p>
+                    <InputError message={redo.errors.kind || redo.errors.confirm} className="mt-2" />
+                    <div className="mt-6 flex justify-end gap-3">
+                        <button type="button" onClick={closeConfirm} className="text-sm text-on-surface/60">
+                            {t('Annuler')}
+                        </button>
+                        <button
+                            type="button"
+                            disabled={redo.processing}
+                            onClick={submit}
+                            className="rounded-none bg-rose px-3 py-2 text-sm font-bold uppercase tracking-wide text-white disabled:opacity-25"
+                        >
+                            {t('Autoriser')}
+                        </button>
+                    </div>
+                </div>
+            </Modal>
+        </div>
+    );
+}
+
 function StudentRow({ courseId, student, onWrite, omitGroupId = null, hideMissingBadge = false }) {
     const t = useT();
     const remove = useForm({ confirm: true });
@@ -257,6 +362,7 @@ function StudentRow({ courseId, student, onWrite, omitGroupId = null, hideMissin
                         </button>
                     )}
                 </div>
+                <RedoActions courseId={courseId} student={student} />
                 {student.deletable && (
                     <Modal show={confirmDelete} maxWidth="md" onClose={closeConfirm}>
                         <div className="p-6">

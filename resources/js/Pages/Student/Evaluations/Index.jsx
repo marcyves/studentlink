@@ -67,6 +67,11 @@ function SetCard({ evaluation }) {
                     {evaluation.status_label}
                 </span>
             </div>
+            {evaluation.redo_authorized && (
+                <p className="mt-3 border-l-4 border-cyan pl-3 text-xs font-medium text-on-surface">
+                    {t('Votre professeur vous autorise à modifier cette notation déjà envoyée.')}
+                </p>
+            )}
             {isInter && (evaluation.excluded_groups ?? []).length > 0 && (
                 <p className="mt-3 border-l-4 border-secondary pl-3 text-xs text-on-surface/80">
                     {t(

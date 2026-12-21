@@ -634,5 +634,20 @@
     "consultant": "consultant",
     "direction": "direction",
     "consultant et direction": "consultant and direction",
-    "Actions": "Actions"
+    "Actions": "Actions",
+    "intra": "within the group",
+    "inter": "between groups",
+    "Autoriser à refaire l'intra": "Allow a within-group redo",
+    "Autoriser à refaire l'inter": "Allow a between-groups redo",
+    "Refaire l'intra autorisé": "Within-group redo allowed",
+    "Refaire l'inter autorisé": "Between-groups redo allowed",
+    "Autoriser :name à refaire :kind ?": "Allow :name to redo :kind?",
+    ":name pourra modifier et renvoyer sa notation :kind déjà envoyée. Les notes actuelles restent valables jusqu'au nouvel envoi.": ":name will be able to change and resubmit their already sent :kind scores. Current scores still count until they submit again.",
+    "Autoriser": "Allow",
+    "Choisissez une notation à refaire.": "Choose a score type to redo.",
+    "Confirmez l'autorisation de refaire.": "Confirm the redo authorization.",
+    "Aucune notation :kind déjà envoyée à refaire pour :name.": "No already sent :kind score to redo for :name.",
+    "Refaire :kind autorisé pour :name.": ":kind redo allowed for :name.",
+    "À modifier": "To revise",
+    "Votre professeur vous autorise à modifier cette notation déjà envoyée.": "Your professor allows you to change this already submitted score."
 }
